@@ -41,11 +41,6 @@ export type ApiRequestOptions = {
   query?: QueryParams;
 };
 
-export type SessionTokens = {
-  accessToken: string | null;
-  refreshToken: string | null;
-};
-
 export type AuthUser = {
   id: string;
   email: string;
@@ -66,8 +61,6 @@ export type LoginPayload = {
 export type LoginResponse = {
   requires2FA: boolean;
   tempToken?: string;
-  accessToken?: string;
-  refreshToken?: string;
   user?: {
     correo: string;
     tfaEnabled: boolean;

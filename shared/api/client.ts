@@ -1,10 +1,10 @@
 import { API_CONFIG } from "./config";
-import { ApiError, extractErrorMessage } from "./errors";
-import { authStorage, tokenStorage } from "./storage";
+import { ApiError, extractErrorMessage, isApiError } from "./errors";
+import { sessionHint } from "./storage";
 import { API_ENDPOINTS } from "./endpoints";
 import type { ApiRequestOptions, QueryParams } from "./types";
 
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<boolean> | null = null;
 
 function buildUrl(endpoint: string, query?: QueryParams): string {
   const url = new URL(`${API_CONFIG.baseUrl}${endpoint}`);
@@ -75,15 +75,6 @@ async function request<T>(
     finalHeaders.set("Content-Type", "application/json");
   }
 
-  const accessToken = withAuth ? tokenStorage.getAccessToken() : null;
-
-  if (accessToken) {
-    finalHeaders.set(
-      API_CONFIG.authHeaderName,
-      `${API_CONFIG.bearerPrefix} ${accessToken}`,
-    );
-  }
-
   const response = await fetch(buildUrl(endpoint, query), {
     method,
     headers: finalHeaders,
@@ -144,15 +135,6 @@ async function requestBlob(
     finalHeaders.set("Content-Type", "application/json");
   }
 
-  const accessToken = withAuth ? tokenStorage.getAccessToken() : null;
-
-  if (accessToken) {
-    finalHeaders.set(
-      API_CONFIG.authHeaderName,
-      `${API_CONFIG.bearerPrefix} ${accessToken}`,
-    );
-  }
-
   const response = await fetch(buildUrl(endpoint, query), {
     method,
     headers: finalHeaders,
@@ -193,37 +175,25 @@ async function requestBlob(
   });
 }
 
-async function tryRefreshToken(): Promise<string | null> {
+// La API renueva la cookie de acceso; aquí solo se sabe si lo consiguió.
+async function tryRefreshToken(): Promise<boolean> {
+  if (!sessionHint.exists()) return false;
+
   if (!refreshPromise) {
     refreshPromise = (async () => {
-      const refreshToken = tokenStorage.getRefreshToken();
-
-      if (!refreshToken) {
-        authStorage.clearSession();
-        return null;
-      }
-
       try {
-        const response = await request<{ accessToken: string }>(
+        await request(
           API_ENDPOINTS.auth.refreshToken,
-          {
-            method: "POST",
-            body: { refreshToken },
-            withAuth: false,
-          },
+          { method: "POST", body: {}, withAuth: false },
           false,
         );
-
-        if (!response?.accessToken) {
-          authStorage.clearSession();
-          return null;
+        return true;
+      } catch (error) {
+        // Un fallo de red o del servidor no significa que la sesión terminó.
+        if (isApiError(error) && [401, 403].includes(error.status)) {
+          sessionHint.clear();
         }
-
-        tokenStorage.setAccessToken(response.accessToken);
-        return response.accessToken;
-      } catch {
-        authStorage.clearSession();
-        return null;
+        return false;
       } finally {
         refreshPromise = null;
       }

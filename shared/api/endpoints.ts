@@ -8,8 +8,6 @@ export const API_CONFIG = {
   baseUrl: rawApiUrl.replace(/\/+$/, ""),
   timeoutMs: 15000,
   withCredentials: true,
-  authHeaderName: "Authorization",
-  bearerPrefix: "Bearer",
 } as const;
 
 export const API_BASE_URL = API_CONFIG.baseUrl;

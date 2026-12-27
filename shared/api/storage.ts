@@ -1,107 +1,29 @@
-import type { SessionTokens, AuthUser } from "./types";
+// La sesión vive en cookies HttpOnly que JavaScript no puede leer. Aquí solo se
+// recuerda que hay una, para no consultar la API por cada visitante anónimo.
+const SESSION_KEY = "ms_sesion";
 
-const ACCESS_TOKEN_KEY = "ms_access_token";
-const REFRESH_TOKEN_KEY = "ms_refresh_token";
-const AUTH_USER_KEY = "ms_auth_user";
+// Versiones anteriores guardaban aquí los tokens y los datos de la cuenta.
+const LEGACY_KEYS = ["ms_access_token", "ms_refresh_token", "ms_auth_user"];
 
-function safeGet(key: string): string | null {
+function withStorage<T>(action: (storage: Storage) => T, fallback: T): T {
   try {
-    return window.localStorage.getItem(key);
+    return action(window.localStorage);
   } catch {
-    return null;
+    return fallback;
   }
 }
 
-function safeSet(key: string, value: string): void {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // noop
-  }
-}
+withStorage((storage) => {
+  LEGACY_KEYS.forEach((key) => storage.removeItem(key));
+}, undefined);
 
-function safeRemove(key: string): void {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // noop
-  }
-}
+export const sessionHint = {
+  exists: (): boolean =>
+    withStorage((storage) => storage.getItem(SESSION_KEY) === "1", false),
 
-export const tokenStorage = {
-  getAccessToken(): string | null {
-    return safeGet(ACCESS_TOKEN_KEY);
-  },
+  set: (): void =>
+    withStorage((storage) => storage.setItem(SESSION_KEY, "1"), undefined),
 
-  getRefreshToken(): string | null {
-    return safeGet(REFRESH_TOKEN_KEY);
-  },
-
-  setAccessToken(token: string | null): void {
-    if (!token) {
-      safeRemove(ACCESS_TOKEN_KEY);
-      return;
-    }
-    safeSet(ACCESS_TOKEN_KEY, token);
-  },
-
-  setRefreshToken(token: string | null): void {
-    if (!token) {
-      safeRemove(REFRESH_TOKEN_KEY);
-      return;
-    }
-    safeSet(REFRESH_TOKEN_KEY, token);
-  },
-
-  getTokens(): SessionTokens {
-    return {
-      accessToken: this.getAccessToken(),
-      refreshToken: this.getRefreshToken(),
-    };
-  },
-
-  setTokens(tokens: Partial<SessionTokens>): void {
-    if ("accessToken" in tokens) {
-      this.setAccessToken(tokens.accessToken ?? null);
-    }
-
-    if ("refreshToken" in tokens) {
-      this.setRefreshToken(tokens.refreshToken ?? null);
-    }
-  },
-
-  clearTokens(): void {
-    safeRemove(ACCESS_TOKEN_KEY);
-    safeRemove(REFRESH_TOKEN_KEY);
-  },
-};
-
-export const authStorage = {
-  getUser<T extends AuthUser = AuthUser>(): T | null {
-    const raw = safeGet(AUTH_USER_KEY);
-    if (!raw) return null;
-
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return null;
-    }
-  },
-
-  setUser(user: AuthUser | null): void {
-    if (!user) {
-      safeRemove(AUTH_USER_KEY);
-      return;
-    }
-    safeSet(AUTH_USER_KEY, JSON.stringify(user));
-  },
-
-  clearUser(): void {
-    safeRemove(AUTH_USER_KEY);
-  },
-
-  clearSession(): void {
-    tokenStorage.clearTokens();
-    this.clearUser();
-  },
+  clear: (): void =>
+    withStorage((storage) => storage.removeItem(SESSION_KEY), undefined),
 };

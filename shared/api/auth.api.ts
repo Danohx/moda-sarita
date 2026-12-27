@@ -1,7 +1,20 @@
 import { apiFetch } from "./client";
 import { API_ENDPOINTS } from "./endpoints";
-import { authStorage, tokenStorage } from "./storage";
+import { sessionHint } from "./storage";
 import type { AuthUser, LoginPayload, LoginResponse } from "./types";
+
+// La API deja la sesión en cookies; con 2FA pendiente todavía no hay sesión.
+async function openSession(endpoint: string, body: unknown) {
+  const response = await apiFetch<LoginResponse>(endpoint, {
+    method: "POST",
+    body,
+    withAuth: false,
+  });
+
+  if (!response.requires2FA) sessionHint.set();
+
+  return response;
+}
 
 export type RegisterPayload = {
   nombre: string;
@@ -20,54 +33,14 @@ export const authApi = {
       withAuth: false,
     }),
 
-  verifyEmail: async (payload: { token: string; contrasena: string }) => {
-    const response = await apiFetch<LoginResponse>(API_ENDPOINTS.auth.verifyEmail, {
-      method: "POST",
-      body: payload,
-      withAuth: false,
-    });
+  verifyEmail: (payload: { token: string; contrasena: string }) =>
+    openSession(API_ENDPOINTS.auth.verifyEmail, payload),
 
-    tokenStorage.setTokens({
-      accessToken: response.accessToken ?? null,
-      refreshToken: response.refreshToken ?? null,
-    });
+  login: (payload: LoginPayload) =>
+    openSession(API_ENDPOINTS.auth.login, payload),
 
-    return response;
-  },
-
-  login: async (payload: LoginPayload) => {
-    const response = await apiFetch<LoginResponse>(API_ENDPOINTS.auth.login, {
-      method: "POST",
-      body: payload,
-      withAuth: false,
-    });
-
-    if (response.accessToken || response.refreshToken) {
-      tokenStorage.setTokens({
-        accessToken: response.accessToken ?? null,
-        refreshToken: response.refreshToken ?? null,
-      });
-    }
-
-    return response;
-  },
-
-  verify2FA: async (payload: { tempToken: string; otpCode: string }) => {
-    const response = await apiFetch<LoginResponse>(API_ENDPOINTS.auth.verify2FA, {
-      method: "POST",
-      body: payload,
-      withAuth: false,
-    });
-
-    if (response.accessToken || response.refreshToken) {
-      tokenStorage.setTokens({
-        accessToken: response.accessToken ?? null,
-        refreshToken: response.refreshToken ?? null,
-      });
-    }
-
-    return response;
-  },
+  verify2FA: (payload: { tempToken: string; otpCode: string }) =>
+    openSession(API_ENDPOINTS.auth.verify2FA, payload),
 
   magicLink: (payload: { correo: string }) =>
     apiFetch<{ mensaje: string }>(API_ENDPOINTS.auth.magicLink, {
@@ -76,22 +49,8 @@ export const authApi = {
       withAuth: false,
     }),
 
-  verifyMagicLink: async (payload: { token: string }) => {
-    const response = await apiFetch<LoginResponse>(API_ENDPOINTS.auth.verifyMagicLink, {
-      method: "POST",
-      body: payload,
-      withAuth: false,
-    });
-
-    if (response.accessToken || response.refreshToken) {
-      tokenStorage.setTokens({
-        accessToken: response.accessToken ?? null,
-        refreshToken: response.refreshToken ?? null,
-      });
-    }
-
-    return response;
-  },
+  verifyMagicLink: (payload: { token: string }) =>
+    openSession(API_ENDPOINTS.auth.verifyMagicLink, payload),
 
   forgotPassword: (payload: { correo: string }) =>
     apiFetch<{ mensaje: string }>(API_ENDPOINTS.auth.forgotPassword, {
@@ -107,33 +66,11 @@ export const authApi = {
       withAuth: false,
     }),
 
-  refresh: async () => {
-    const refreshToken = tokenStorage.getRefreshToken();
-
-    if (!refreshToken) {
-      authStorage.clearSession();
-      return null;
-    }
-
-    const response = await apiFetch<{ accessToken: string }>(API_ENDPOINTS.auth.refreshToken, {
-      method: "POST",
-      body: { refreshToken },
-      withAuth: false,
-    });
-
-    tokenStorage.setAccessToken(response.accessToken);
-    return response;
-  },
-
-  me: async () => {
-    const user = await apiFetch<AuthUser>(API_ENDPOINTS.auth.me, {
+  me: () =>
+    apiFetch<AuthUser>(API_ENDPOINTS.auth.me, {
       method: "GET",
       withAuth: true,
-    });
-
-    authStorage.setUser(user);
-    return user;
-  },
+    }),
 
   verifySession: async () => {
     try {
@@ -145,16 +82,14 @@ export const authApi = {
   },
 
   logout: async () => {
-    const refreshToken = tokenStorage.getRefreshToken();
-
     try {
       await apiFetch<void>(API_ENDPOINTS.auth.logout, {
         method: "POST",
-        body: { refreshToken: refreshToken ?? undefined },
+        body: {},
         withAuth: false,
       });
     } finally {
-      authStorage.clearSession();
+      sessionHint.clear();
     }
   },
 

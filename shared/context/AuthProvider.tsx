@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AuthContext } from "./AuthContext";
 import { authApi } from "../api/auth.api";
-import { authStorage, tokenStorage } from "../api/storage";
+import { sessionHint } from "../api/storage";
 import type { AuthUser } from "../api/types";
 
 type Props = {
@@ -16,20 +16,14 @@ export const AuthProvider: React.FC<Props> = ({ children }) => {
     try {
       setLoading(true);
 
-      const { accessToken, refreshToken } = tokenStorage.getTokens();
-
-      if (!accessToken && !refreshToken) {
+      if (!sessionHint.exists()) {
         setUser(null);
-        authStorage.clearSession();
         return;
       }
 
-      const me = await authApi.me();
-      setUser(me);
-      authStorage.setUser?.(me);
+      setUser(await authApi.me());
     } catch {
       setUser(null);
-      authStorage.clearSession();
     } finally {
       setLoading(false);
     }
@@ -40,7 +34,6 @@ export const AuthProvider: React.FC<Props> = ({ children }) => {
       await authApi.logout();
     } finally {
       setUser(null);
-      authStorage.clearSession();
     }
   };
 
