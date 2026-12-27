@@ -37,8 +37,11 @@ export const creditoService = {
     return response.data;
   },
 
-  async cancelar(creditoId: string, motivo: string) {
-    const response = await creditoApi.cancelar(creditoId, motivo);
+  async cancelar(
+    creditoId: string,
+    payload: Parameters<typeof creditoApi.cancelar>[1],
+  ) {
+    const response = await creditoApi.cancelar(creditoId, payload);
     return response.data;
   },
 

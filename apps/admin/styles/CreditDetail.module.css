@@ -252,3 +252,14 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.actions button[class*="MuiButton-contained"] {
+  background: var(--color-primary-vibrant-hover);
+  font-family: inherit;
+  font-weight: 700;
+  text-transform: none;
+}
+
+.actions button[class*="MuiButton-contained"]:hover {
+  background: #a3154c;
+}
