@@ -1,6 +1,7 @@
 import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@shared/context/AuthContext";
+import { canAccess } from "../utils/permissions";
 
 const GuestRoute: React.FC = () => {
   const { isAuthenticated, loading, user } = useAuth();
@@ -21,7 +22,12 @@ const GuestRoute: React.FC = () => {
     );
   }
 
-  if (isAuthenticated && user) {
+  // Sin acceso al panel se queda en el login: AdminRoute lo regresaría aquí sin fin.
+  const canEnterPanel = canAccess(user, {
+    permissions: "panel.admin.access",
+  });
+
+  if (isAuthenticated && user && canEnterPanel) {
     return <Navigate to="/dashboard" replace />;
   }
 

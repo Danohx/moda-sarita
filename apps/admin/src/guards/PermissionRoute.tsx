@@ -22,6 +22,15 @@ const PermissionRoute: React.FC<PermissionRouteProps> = ({
     mode,
   });
 
+  // El dashboard es el destino de los accesos denegados: no puede redirigir a sí mismo.
+  if (!allowed && location.pathname === "/dashboard") {
+    return (
+      <p role="alert">
+        No tienes permiso para ver esta sección. Elige otra en el menú.
+      </p>
+    );
+  }
+
   if (!allowed) {
     return (
       <Navigate

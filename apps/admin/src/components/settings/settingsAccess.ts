@@ -1,7 +1,7 @@
 import type { AuthUser } from "@shared/api/types";
-import { canAccess } from "../../utils/permissions";
+import { canAccess, getUserRole } from "../../utils/permissions";
 
-export const SETTINGS_PERMISSIONS = {
+const SETTINGS_PERMISSIONS = {
   employeesView: ["seguridad.empleados.view"],
   employeesManage: ["seguridad.empleados.manage"],
 
@@ -16,12 +16,6 @@ export const SETTINGS_PERMISSIONS = {
 
   securityView: ["seguridad.sesiones.read"],
   securityManage: ["seguridad.sesiones.revoke"],
-
-  auditView: [
-    "seguridad.usuarios.manage",
-    "seguridad.roles.manage",
-    "configuracion.ajustes.manage",
-  ],
 } as const;
 
 export function getSettingsAccess(user: AuthUser | null | undefined) {
@@ -70,9 +64,8 @@ export function getSettingsAccess(user: AuthUser | null | undefined) {
     canManageSecurity: canAccess(user, {
       permissions: SETTINGS_PERMISSIONS.securityManage,
     }),
-    canViewAudit: canAccess(user, {
-      permissions: SETTINGS_PERMISSIONS.auditView,
-    }),
+    // La API entrega la bitácora solo a este rol.
+    canViewAudit: getUserRole(user) === "ADMIN",
   };
 }
 

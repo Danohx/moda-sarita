@@ -83,7 +83,10 @@ export function EmployeesSection({
   );
 
   const generateTempPassword = () => {
-    const random = Math.random().toString(36).slice(2, 8);
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const random = Array.from(bytes, (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
     return `Moda#${random}1A`;
   };
 

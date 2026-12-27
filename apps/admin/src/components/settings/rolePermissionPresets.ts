@@ -11,6 +11,7 @@ export const ROLE_PERMISSION_PRESETS: readonly RolePermissionPreset[] = [
     label: "Caja / Ventas",
     description: "POS, cortes, apartados y atención básica de clientes.",
     permissions: [
+      "panel.admin.access",
       "dashboard.view",
       "ventas.pedidos.create",
       "ventas.pedidos.read",
@@ -46,6 +47,7 @@ export const ROLE_PERMISSION_PRESETS: readonly RolePermissionPreset[] = [
     label: "Inventario",
     description: "Productos, catálogos, existencias y movimientos de inventario.",
     permissions: [
+      "panel.admin.access",
       "dashboard.view",
       "inventario.productos.read",
       "inventario.productos.create",
@@ -64,6 +66,7 @@ export const ROLE_PERMISSION_PRESETS: readonly RolePermissionPreset[] = [
     label: "Atención a clientes",
     description: "Clientes, direcciones y consulta de pedidos/apartados.",
     permissions: [
+      "panel.admin.access",
       "dashboard.view",
       "clientes.clientes.read",
       "clientes.clientes.create",
@@ -83,6 +86,7 @@ export const ROLE_PERMISSION_PRESETS: readonly RolePermissionPreset[] = [
     label: "Supervisor",
     description: "Operación de ventas, inventario, clientes y reportes sin seguridad del sistema.",
     permissions: [
+      "panel.admin.access",
       "dashboard.view",
       "ventas.pedidos.create",
       "ventas.pedidos.read",
