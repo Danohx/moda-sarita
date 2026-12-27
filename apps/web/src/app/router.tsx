@@ -15,6 +15,7 @@ import { LoginPage } from "@web/features/auth/pages/LoginPage";
 import { MagicVerifyPage } from "@web/features/auth/pages/MagicVerifyPage";
 import { RegisterPage } from "@web/features/auth/pages/RegisterPage";
 import { ResetPasswordPage } from "@web/features/auth/pages/ResetPasswordPage";
+import { VerifyEmailPage } from "@web/features/auth/pages/VerifyEmailPage";
 import { CartPage } from "@web/features/cart/pages/CartPage";
 import { CatalogPage } from "@web/features/catalog/pages/CatalogPage";
 import { CheckoutPage } from "@web/features/checkout/pages/CheckoutPage";
@@ -42,6 +43,7 @@ export function AppRouter() {
           <Route path="reset-password" element={<ResetPasswordPage />} />
           <Route path="reset-password/:token" element={<ResetPasswordPage />} />
           <Route path="restablecer-contrasena/:token" element={<ResetPasswordPage />} />
+          <Route path="verificar-correo/:token" element={<VerifyEmailPage />} />
           <Route path="magic-verify/:token" element={<MagicVerifyPage />} />
 
           <Route

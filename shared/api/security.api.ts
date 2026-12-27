@@ -184,6 +184,12 @@ export const securityApi = {
       body: { token: otpCode },
     }),
 
+  disable2FA: (payload: { contrasena: string; token: string }) =>
+    apiFetch<Enable2FAResponse>(API_ENDPOINTS.security.disable2FA, {
+      method: "POST",
+      body: payload,
+    }),
+
   getEmployees: (params?: { q?: string; includeInactive?: boolean }) =>
     apiClient.get<ListEmployeesResponse>(API_ENDPOINTS.security.empleados, {
       query: {

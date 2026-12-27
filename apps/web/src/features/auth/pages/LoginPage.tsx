@@ -1,27 +1,30 @@
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, LoaderCircle, Lock, Mail } from "lucide-react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi } from "@shared/api/auth.api";
 import { toApiError } from "@shared/api/errors";
 import { useAuth } from "@shared/context/AuthContext";
 import { AuthShell } from "@web/features/auth/components/AuthShell";
+import { safeReturnTo } from "@web/features/auth/utils/returnTo";
 import styles from "./AuthPage.module.css";
 
 export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  // El enlace mágico envía aquí a las cuentas con 2FA para pedir su código.
+  const magicToken = (useLocation().state as { tempToken?: string } | null)?.tempToken;
   const { isAuthenticated, restoreSession, setUser } = useAuth();
   const [correo, setCorreo] = useState("");
   const [contrasena, setContrasena] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [tempToken, setTempToken] = useState<string | null>(null);
+  const [tempToken, setTempToken] = useState<string | null>(magicToken ?? null);
   const [otpCode, setOtpCode] = useState("");
   const [magicLoading, setMagicLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  const returnTo = params.get("returnTo") || "/mi-cuenta";
+  const returnTo = safeReturnTo(params.get("returnTo"));
 
   if (isAuthenticated) {
     return <Navigate replace to={returnTo} />;

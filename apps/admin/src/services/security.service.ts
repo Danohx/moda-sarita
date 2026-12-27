@@ -94,6 +94,10 @@ export const securityService = {
     return securityApi.enable2FA(payload);
   },
 
+  async disable2FA(payload: Parameters<typeof securityApi.disable2FA>[0]) {
+    return securityApi.disable2FA(payload);
+  },
+
   async getEmployees(params?: {
     q?: string;
     includeInactive?: boolean;

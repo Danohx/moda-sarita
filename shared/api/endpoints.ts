@@ -8,8 +8,6 @@ export const API_CONFIG = {
   baseUrl: rawApiUrl.replace(/\/+$/, ""),
   timeoutMs: 15000,
   withCredentials: true,
-  authHeaderName: "Authorization",
-  bearerPrefix: "Bearer",
 } as const;
 
 export const API_BASE_URL = API_CONFIG.baseUrl;
@@ -17,6 +15,7 @@ export const API_BASE_URL = API_CONFIG.baseUrl;
 export const API_ENDPOINTS = {
   auth: {
     register: "/auth/register",
+    verifyEmail: "/auth/verify-email",
     login: "/auth/login",
     verify2FA: "/auth/2fa-verify",
     magicLink: "/auth/magic-link",
@@ -32,6 +31,7 @@ export const API_ENDPOINTS = {
   security: {
     setup2FA: "/security/2fa/setup",
     enable2FA: "/security/2fa/enable",
+    disable2FA: "/security/2fa/disable",
     empleados: "/security/empleados",
     empleadoById: (usuarioId: string | number) =>
       `/security/empleados/${usuarioId}`,

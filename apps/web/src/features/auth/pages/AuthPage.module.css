@@ -57,6 +57,9 @@
 .error { color: #9a234e; background: #fff0f5; border: 1px solid #fac6d9; }
 .success { color: #1d6b49; background: #eefaf5; border: 1px solid #bde8d4; }
 .footerLink { margin: 1.35rem 0 0; text-align: center; color: #77616e; font-size: .9rem; }
+.checkRow { display: flex; align-items: flex-start; gap: .6rem; color: #4c3543; font-size: .88rem; line-height: 1.5; cursor: pointer; }
+.checkRow input { flex: none; width: 18px; height: 18px; margin: .1rem 0 0; accent-color: #ec1380; }
+.checkRow a { color: #d40f72; font-weight: 800; }
 .passwordHelp { margin: -.3rem 0 .3rem; color: #8a7180; font-size: .78rem; line-height: 1.45; }
 @media (max-width: 800px) {
   .shell { grid-template-columns: 1fr; max-width: 580px; }
