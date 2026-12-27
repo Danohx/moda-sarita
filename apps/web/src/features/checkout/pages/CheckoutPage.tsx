@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +22,9 @@ import {
   type TiendaDireccionPayload,
   type TiendaPerfil,
 } from "@shared/api/tienda.api";
+import { zonasEntregaApi } from "@shared/api/zonasEntrega.api";
+import { buscarZona, type Punto, type ZonaEntrega } from "@shared/utils/zonasEntrega";
+import { UbicacionDomicilio } from "@web/components/mapa/UbicacionDomicilio";
 import { useCart } from "@web/features/cart/context/CartContext";
 import { formatMoney } from "@web/lib/formatters";
 import styles from "./CheckoutPage.module.css";
@@ -161,6 +164,9 @@ export function CheckoutPage() {
     "RECOGER",
   );
   const [direccionId, setDireccionId] = useState("");
+  const [zonas, setZonas] = useState<ZonaEntrega[]>([]);
+  const [puntoNuevo, setPuntoNuevo] = useState<Punto | null>(null);
+  const [editandoUbicacion, setEditandoUbicacion] = useState(false);
   const [metodo, setMetodo] = useState("");
   const [newAddress, setNewAddress] =
     useState<TiendaDireccionPayload>(EMPTY_ADDRESS);
@@ -186,6 +192,7 @@ export function CheckoutPage() {
       tiendaApi.getDirecciones(),
       configuracionApi.getMetodosPagoWeb(),
       configuracionApi.getParametrosTienda(),
+      zonasEntregaApi.listarTienda(),
     ])
       .then(
         ([
@@ -193,8 +200,11 @@ export function CheckoutPage() {
           addressResponse,
           paymentResponse,
           paramsResponse,
+          zonasResponse,
         ]) => {
           if (!active) return;
+
+          setZonas(zonasResponse.data);
 
           // ========================================
           // PERFIL
@@ -340,12 +350,24 @@ export function CheckoutPage() {
     checkoutConfig?.envioGratisHabilitado === true &&
     subtotalNeto >= (checkoutConfig?.envioGratisDesde ?? Infinity);
 
+  const direccion = direcciones.find((item) => item.id === direccionId);
+  const puntoGuardado: Punto | null =
+    direccion?.latitud != null && direccion.longitud != null
+      ? [direccion.latitud, direccion.longitud]
+      : null;
+  const zona = puntoGuardado ? buscarZona(zonas, puntoGuardado) : null;
+  const usaZonas = zonas.length > 0;
+  const pideUbicacion = usaZonas && !!direccion && !puntoGuardado;
+  const sinCobertura = tipoEntrega === "DOMICILIO" && usaZonas && !zona;
+
   const costoEnvio =
     tipoEntrega === "RECOGER"
       ? 0
       : alcanzaEnvioGratis
         ? 0
-        : (checkoutConfig?.costoEnvioDomicilio ?? 0);
+        : usaZonas
+          ? (zona?.costo_envio ?? 0)
+          : (checkoutConfig?.costoEnvioDomicilio ?? 0);
 
   const totalEstimado = subtotalNeto + costoEnvio;
 
@@ -393,15 +415,47 @@ export function CheckoutPage() {
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [perfil, totalEstimado, metodo, metodos]);
 
-  async function saveAddress(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const marcarPunto = useCallback((punto: Punto) => setPuntoNuevo(punto), []);
+
+  function elegirDireccion(id: string) {
+    setDireccionId(id);
+    setPuntoNuevo(null);
+    setEditandoUbicacion(false);
+  }
+
+  async function guardarUbicacion() {
+    if (!puntoNuevo || !direccionId) return;
     setSavingAddress(true);
     setError("");
     try {
-      const response = await tiendaApi.createDireccion(newAddress);
+      await tiendaApi.setUbicacionDireccion(direccionId, ...puntoNuevo);
+      setDirecciones((await tiendaApi.getDirecciones()).data);
+      setPuntoNuevo(null);
+      setEditandoUbicacion(false);
+    } catch (cause) {
+      setError(toApiError(cause, "No se pudo guardar la ubicación.").message);
+    } finally {
+      setSavingAddress(false);
+    }
+  }
+
+  async function saveAddress(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (usaZonas && !puntoNuevo) {
+      setError("Marca tu domicilio en el mapa para calcular el envío.");
+      return;
+    }
+    setSavingAddress(true);
+    setError("");
+    try {
+      const response = await tiendaApi.createDireccion({
+        ...newAddress,
+        latitud: puntoNuevo?.[0] ?? null,
+        longitud: puntoNuevo?.[1] ?? null,
+      });
       const refreshed = await tiendaApi.getDirecciones();
       setDirecciones(refreshed.data);
-      setDireccionId(response.data.id);
+      elegirDireccion(response.data.id);
       setShowAddressForm(false);
       setNewAddress(EMPTY_ADDRESS);
     } catch (cause) {
@@ -499,6 +553,15 @@ export function CheckoutPage() {
       return;
     }
 
+    if (sinCobertura) {
+      setError(
+        puntoGuardado
+          ? "Aún no entregamos en ese domicilio. Elige otra dirección o recoge tu pedido en la tienda."
+          : "Marca tu domicilio en el mapa para calcular el envío.",
+      );
+      return;
+    }
+
     if (selectedMethod?.requiere_referencia && !referencia.trim()) {
       setError("El método de pago seleccionado requiere una referencia.");
       return;
@@ -583,6 +646,17 @@ export function CheckoutPage() {
 
       clearCheckoutAttempt();
       clearCart();
+
+      if (metodo === "MERCADO_PAGO") {
+        // Si no se puede abrir, la confirmación muestra el botón para pagar.
+        const pago = await checkoutApi.iniciarMercadoPago(pedidoId).catch(() => null);
+        if (pago?.data.checkout_url) {
+          // Al volver con el botón Atrás, la clienta cae en su pedido y no en un carrito vacío.
+          window.history.replaceState(null, "", `/checkout/confirmacion/${pedidoId}`);
+          window.location.assign(pago.data.checkout_url);
+          return;
+        }
+      }
 
       navigate(`/checkout/confirmacion/${pedidoId}`, {
         replace: true,
@@ -673,7 +747,7 @@ export function CheckoutPage() {
                 <Truck size={22} />
                 <span>
                   <strong>Entrega a domicilio</strong>
-                  <small>{checkoutConfig?.permitirEnvioDomicilio === false ? "No disponible temporalmente" : `Envío ${checkoutConfig?.envioGratisHabilitado ? `gratis desde ${formatMoney(checkoutConfig.envioGratisDesde)}` : formatMoney(checkoutConfig?.costoEnvioDomicilio ?? 0)}`}</small>
+                  <small>{checkoutConfig?.permitirEnvioDomicilio === false ? "No disponible temporalmente" : `Envío ${usaZonas ? "según tu zona" : formatMoney(checkoutConfig?.costoEnvioDomicilio ?? 0)}${checkoutConfig?.envioGratisHabilitado ? `, gratis desde ${formatMoney(checkoutConfig.envioGratisDesde)}` : ""}`}</small>
                 </span>
               </button>
             </div>
@@ -695,7 +769,7 @@ export function CheckoutPage() {
                       name="address"
                       value={address.id}
                       checked={direccionId === address.id}
-                      onChange={() => setDireccionId(address.id)}
+                      onChange={() => elegirDireccion(address.id)}
                     />
                     <span>
                       <strong>
@@ -715,10 +789,50 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </div>
+              {usaZonas && direccion && !showAddressForm && (
+                pideUbicacion || editandoUbicacion ? (
+                  <>
+                    <UbicacionDomicilio
+                      zonas={zonas}
+                      punto={puntoNuevo ?? puntoGuardado}
+                      onPunto={marcarPunto}
+                    />
+                    <button
+                      className={styles.inlineButton}
+                      type="button"
+                      onClick={() => void guardarUbicacion()}
+                      disabled={!puntoNuevo || savingAddress}
+                    >
+                      {savingAddress ? "Guardando..." : "Guardar ubicación"}
+                    </button>{" "}
+                  </>
+                ) : (
+                  <>
+                    <p
+                      className={zona ? styles.zonaCubierta : styles.zonaFuera}
+                      role="status"
+                    >
+                      {zona
+                        ? `Zona ${zona.nombre}: ${formatMoney(zona.costo_envio)} de envío.`
+                        : "Aún no entregamos en ese domicilio. Elige otra dirección o recoge tu pedido en la tienda."}
+                    </p>
+                    <button
+                      className={styles.inlineButton}
+                      type="button"
+                      onClick={() => setEditandoUbicacion(true)}
+                    >
+                      Corregir ubicación
+                    </button>{" "}
+                  </>
+                )
+              )}
               <button
                 className={styles.inlineButton}
                 type="button"
-                onClick={() => setShowAddressForm((current) => !current)}
+                onClick={() => {
+                  setPuntoNuevo(null);
+                  setShowAddressForm((current) => !current);
+                }}
               >
                 {showAddressForm
                   ? "Cancelar captura"
@@ -769,6 +883,13 @@ export function CheckoutPage() {
                       />
                     </div>
                   </div>
+                  {usaZonas && (
+                    <UbicacionDomicilio
+                      zonas={zonas}
+                      punto={puntoNuevo}
+                      onPunto={marcarPunto}
+                    />
+                  )}
                   <button
                     className={styles.inlineButton}
                     type="submit"
@@ -918,9 +1039,9 @@ export function CheckoutPage() {
               <div className={styles.warning}>
                 <AlertTriangle size={19} />
                 <span>
-                  El pedido quedará pendiente hasta completar o confirmar el
-                  cobro con la pasarela configurada. Esta entrega no almacena
-                  datos de tarjeta.
+                  {metodo === "MERCADO_PAGO"
+                    ? "Al confirmar te llevaremos a Mercado Pago para pagar con tarjeta, transferencia u OXXO. Moda Sarita no ve ni guarda los datos de tu tarjeta."
+                    : "El pedido quedará pendiente hasta completar o confirmar el cobro con la pasarela configurada. Esta entrega no almacena datos de tarjeta."}
                 </span>
               </div>
             )}
@@ -1052,9 +1173,11 @@ export function CheckoutPage() {
               <span>
                 {tipoEntrega === "RECOGER"
                   ? "Sin costo"
-                  : alcanzaEnvioGratis
-                    ? "Gratis"
-                    : formatMoney(costoEnvio)}
+                  : sinCobertura
+                    ? "Por definir"
+                    : alcanzaEnvioGratis
+                      ? "Gratis"
+                      : formatMoney(costoEnvio)}
               </span>
             </div>
 
@@ -1098,7 +1221,8 @@ export function CheckoutPage() {
               !perfil ||
               !metodo ||
               !checkoutConfig?.habilitado ||
-              (tipoEntrega === "DOMICILIO" && !direccionId)
+              (tipoEntrega === "DOMICILIO" && !direccionId) ||
+              sinCobertura
             }
           >
             {submitting && <LoaderCircle size={18} className="spin" />}
@@ -1108,7 +1232,9 @@ export function CheckoutPage() {
                 ? "Reservar y generar enganche"
                 : metodo === "CREDITO_TIENDA"
                   ? "Confirmar compra a crédito"
-                  : "Confirmar pedido"}
+                  : metodo === "MERCADO_PAGO"
+                    ? "Confirmar e ir a pagar"
+                    : "Confirmar pedido"}
           </button>
           <p className={styles.legal}>
             Al confirmar aceptas que el servidor revalide existencias, precios, cupón y costo de entrega antes de crear el pedido.

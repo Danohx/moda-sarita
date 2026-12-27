@@ -37,6 +37,13 @@ function downloadBlob(blob: Blob, filename: string) {
   window.URL.revokeObjectURL(url);
 }
 
+export type CancelarCreditoPayload = {
+  motivo: string;
+  /** Devuelve el enganche y los abonos. Si no, la tienda los conserva. */
+  reembolsar: boolean;
+  reembolso?: { metodo: string; referencia_externa: string | null };
+};
+
 export const creditoApi = {
   simular: (payload: SimulacionCreditoPayload) =>
     apiFetch<ApiOk<SimulacionCredito>>(API_ENDPOINTS.creditos.simular, {
@@ -73,12 +80,12 @@ export const creditoApi = {
       },
     ),
 
-  cancelar: (creditoId: string, motivo: string) =>
-    apiFetch<ApiOk<CreditoResumen>>(
+  cancelar: (creditoId: string, payload: CancelarCreditoPayload) =>
+    apiFetch<ApiOk<CreditoResumen & { monto_reembolsado?: number }>>(
       API_ENDPOINTS.creditos.cancelar(creditoId),
       {
         method: "POST",
-        body: { motivo },
+        body: payload,
       },
     ),
 

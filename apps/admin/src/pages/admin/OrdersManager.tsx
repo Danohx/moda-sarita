@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+  Alert,
   Avatar,
   Box,
   Button,
@@ -37,13 +38,23 @@ import {
   pedidosService,
   type Apartado,
   type ApartadoEstadoFilter,
+  type Pagina,
   type Order,
   type OrderStatus,
   type WebEstadoFilter,
 } from "@admin/services/pedidos.service";
-import type { MetodoPago, PedidoDetalleAdmin } from "@shared/api/pedidos.api";
+import type { PedidoDetalleAdmin } from "@shared/api/pedidos.api";
+import type { MetodoPagoConfig } from "@shared/api/configuracion.api";
+import type { ConfiguracionMostrador } from "@shared/api/ventas.api";
+import { configuracionService } from "@admin/services/configuracion.service";
+import { ventasService } from "@admin/services/ventas.service";
 import OrderDetailModal from "@admin/components/components/OrderDetailModal";
-import ApartadoActionModals from "@admin/components/components/ApartadoActionsModal";
+import ApartadoActionsModal, {
+  type AccionApartado,
+} from "@admin/components/components/ApartadoActionsModal";
+import PedidoWebAccionModal, {
+  type AccionPedidoWeb,
+} from "@admin/components/components/PedidoWebAccionModal";
 import { useSearchParams } from "react-router-dom";
 
 function formatMoneda(valor: number) {
@@ -134,267 +145,178 @@ function getApartadoStatusLabel(status: Apartado["estado"]) {
   }
 }
 
+const mensajeDe = (err: unknown, respaldo: string) =>
+  err instanceof Error && err.message ? err.message : respaldo;
+
+const SIN_RESULTADOS = { items: [], total: 0 };
+
+function etiquetaVencimiento(apartado: Apartado) {
+  const dias = apartado.diasRestantes;
+  if (apartado.estado !== "ACTIVO" || dias === null) {
+    return `Límite: ${apartado.deadline}`;
+  }
+  if (dias < 0) return `Venció el ${apartado.deadline}`;
+  if (dias === 0) return "Vence hoy";
+  if (dias === 1) return "Vence mañana";
+  return `Vence: ${apartado.deadline}`;
+}
+
 const OrdersManager: React.FC = () => {
   const { user } = useAuth();
+  const puede = (...permissions: string[]) => canAccess(user, { permissions });
 
-  const canReadOrders = canAccess(user, {
-    permissions: "ventas.pedidos.read",
-  });
+  const canReadOrders = puede("ventas.pedidos.read", "ventas.apartados.read");
+  const canUpdateOrders = puede("ventas.pedidos.update");
+  const canCancelOrders = puede("ventas.pedidos.cancel");
+  const canAbonar = puede("ventas.apartados.abono", "ventas.pedidos.update");
+  const canLiquidar = puede(
+    "ventas.apartados.liquidar",
+    "ventas.pedidos.update",
+  );
+  const canCancelarApartado = puede(
+    "ventas.apartados.cancel",
+    "ventas.pedidos.cancel",
+  );
 
-  const canUpdateOrders = canAccess(user, {
-    permissions: "ventas.pedidos.update",
-  });
+  const [searchParams] = useSearchParams();
+  const clienteIdParam = searchParams.get("cliente_id") ?? undefined;
+  const tipoParam = searchParams.get("tipo");
 
-  const canCancelOrders = canAccess(user, {
-    permissions: "ventas.pedidos.cancel",
-  });
-
-  const canCreatePayments = canAccess(user, {
-    permissions: "ventas.pagos.create",
-  });
-
-  const canReadPayments = canAccess(user, {
-    permissions: "ventas.pagos.read",
-  });
-
-  const [tabValue, setTabValue] = useState(0);
+  const [tabValue, setTabValue] = useState(tipoParam === "APARTADO" ? 1 : 0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [apartados, setApartados] = useState<Apartado[]>([]);
+  const [orders, setOrders] = useState<Pagina<Order>>(SIN_RESULTADOS);
+  const [apartados, setApartados] = useState<Pagina<Apartado>>(SIN_RESULTADOS);
 
   const [webEstadoFilter, setWebEstadoFilter] =
     useState<WebEstadoFilter>("TODOS");
   const [apartadoEstadoFilter, setApartadoEstadoFilter] =
     useState<ApartadoEstadoFilter>("TODOS");
+  const [searchTerm, setSearchTerm] = useState("");
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [selectedDetail, setSelectedDetail] =
     useState<PedidoDetalleAdmin | null>(null);
-
-  const [searchTerm, setSearchTerm] = useState("");
-
-  const [actionLoading, setActionLoading] = useState(false);
-
-  const [abonoOpen, setAbonoOpen] = useState(false);
-  const [liquidarOpen, setLiquidarOpen] = useState(false);
-  const [cancelarOpen, setCancelarOpen] = useState(false);
-
-  const [selectedApartado, setSelectedApartado] = useState<Apartado | null>(
-    null,
-  );
-
-  const [abonoMonto, setAbonoMonto] = useState("");
-  const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
-  const [referenciaExterna, setReferenciaExterna] = useState("");
-  const [motivoCancelacion, setMotivoCancelacion] = useState("");
-  const [reembolsoModo, setReembolsoModo] =
-    useState<"NINGUNO" | "TOTAL" | "PARCIAL">("NINGUNO");
-  const [montoReembolso, setMontoReembolso] = useState("");
-
   const [ticketLoading, setTicketLoading] = useState(false);
 
-  const [searchParams] = useSearchParams();
+  const [accionWeb, setAccionWeb] = useState<{
+    accion: AccionPedidoWeb;
+    pedido: Order;
+  } | null>(null);
+  const [accionApartado, setAccionApartado] = useState<{
+    accion: AccionApartado;
+    apartado: Apartado;
+  } | null>(null);
 
-  const clienteIdParam = searchParams.get("cliente_id");
-  const tipoParam = searchParams.get("tipo");
+  const [metodos, setMetodos] = useState<MetodoPagoConfig[]>([]);
+  const [config, setConfig] = useState<
+    ConfiguracionMostrador["apartados"] | null
+  >(null);
 
-  const load = useCallback(async () => {
-    if (!canReadOrders) {
-      setOrders([]);
-      setApartados([]);
-      setLoading(false);
-      return;
-    }
+  useEffect(() => {
+    Promise.all([
+      configuracionService.getMetodosPagoPOS(),
+      ventasService.getConfiguracion(),
+    ])
+      .then(([activos, ajustes]) => {
+        setMetodos(activos.filter((metodo) => !metodo.es_credito));
+        setConfig(ajustes.apartados);
+      })
+      .catch((err) =>
+        setError(mensajeDe(err, "No se pudieron cargar las formas de pago.")),
+      );
+  }, []);
 
-    try {
-      setLoading(true);
-
-      const resp = await pedidosService.getOrdersData({
-        q: searchTerm,
-        webEstado: webEstadoFilter,
-        apartadoEstado: apartadoEstadoFilter,
-        cliente_id: clienteIdParam ?? undefined,
+  const pedir = useCallback(
+    async (offset: number) => {
+      const comunes = { q: searchTerm, cliente_id: clienteIdParam, offset };
+      if (tabValue === 0) {
+        const pagina = await pedidosService.getPedidosWeb({
+          ...comunes,
+          estado: webEstadoFilter,
+        });
+        return () =>
+          setOrders((prev) => ({
+            total: pagina.total,
+            items: offset ? [...prev.items, ...pagina.items] : pagina.items,
+          }));
+      }
+      const pagina = await pedidosService.getApartados({
+        ...comunes,
+        estado: apartadoEstadoFilter,
       });
-
-      setOrders(resp.orders);
-      setApartados(resp.apartados);
-    } catch (err) {
-      console.error("Error cargando pedidos:", err);
-      setOrders([]);
-      setApartados([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    apartadoEstadoFilter,
-    canReadOrders,
-    clienteIdParam,
-    searchTerm,
-    webEstadoFilter,
-  ]);
+      return () =>
+        setApartados((prev) => ({
+          total: pagina.total,
+          items: offset ? [...prev.items, ...pagina.items] : pagina.items,
+        }));
+    },
+    [
+      apartadoEstadoFilter,
+      clienteIdParam,
+      searchTerm,
+      tabValue,
+      webEstadoFilter,
+    ],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!canReadOrders) return;
 
-  useEffect(() => {
-    if (tipoParam === "APARTADO") {
-      setTabValue(1);
-      return;
-    }
+    // Espera a que se deje de escribir y descarta respuestas atrasadas.
+    let vigente = true;
+    const espera = window.setTimeout(async () => {
+      try {
+        setLoading(true);
+        const aplicar = await pedir(0);
+        if (!vigente) return;
+        aplicar();
+        setError(null);
+      } catch (err) {
+        if (vigente)
+          setError(mensajeDe(err, "No se pudieron cargar los pedidos."));
+      } finally {
+        if (vigente) setLoading(false);
+      }
+    }, 250);
 
-    if (tipoParam === "WEB") {
-      setTabValue(0);
-    }
-  }, [tipoParam]);
+    return () => {
+      vigente = false;
+      window.clearTimeout(espera);
+    };
+  }, [canReadOrders, pedir]);
 
-  const handleMarcarEnviado = async (order: Order) => {
-    if (order.status !== "PAGADO") return;
-
-    const confirmed = window.confirm(
-      `¿Marcar el pedido ${order.orderId} como enviado?`,
-    );
-
-    if (!confirmed) return;
-
+  const recargar = async () => {
     try {
-      setActionLoading(true);
-
-      await pedidosService.cambiarEstadoWeb(order.id, "ENVIADO");
-
-      await load();
+      (await pedir(0))();
     } catch (err) {
-      console.error("Error marcando pedido enviado:", err);
-
-      alert("No se pudo marcar el pedido como enviado.");
-    } finally {
-      setActionLoading(false);
+      setError(mensajeDe(err, "No se pudieron cargar los pedidos."));
     }
   };
 
-  const handleMarcarEntregado = async (order: Order) => {
-    if (order.status !== "ENVIADO") return;
-
-    const confirmed = window.confirm(
-      `¿Confirmar que el pedido ${order.orderId} fue entregado?`,
-    );
-
-    if (!confirmed) return;
-
+  const cargarMas = async () => {
     try {
-      setActionLoading(true);
-
-      await pedidosService.cambiarEstadoWeb(order.id, "ENTREGADO");
-
-      await load();
+      setLoadingMore(true);
+      (await pedir(tabValue === 0 ? orders.items.length : apartados.items.length))();
     } catch (err) {
-      console.error("Error marcando pedido entregado:", err);
-
-      alert("No se pudo marcar el pedido como entregado.");
+      setError(mensajeDe(err, "No se pudieron cargar más resultados."));
     } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleConfirmarPagoWeb = async (order: Order) => {
-    if (!canUpdateOrders || !canCreatePayments) {
-      alert("No tienes permiso para confirmar pagos de pedidos.");
-      return;
-    }
-
-    if (order.status !== "PENDIENTE") {
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `¿Confirmar el pago del pedido ${order.orderId}?\n\n` +
-        "Esto consumirá la reserva y descontará el stock físico.",
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setActionLoading(true);
-
-      await pedidosService.confirmarPagoWeb(order.id);
-
-      await load();
-    } catch (err) {
-      console.error("Error confirmando pago web:", err);
-
-      alert(
-        err instanceof Error ? err.message : "No se pudo confirmar el pago.",
-      );
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCancelarPedidoWeb = async (order: Order) => {
-    if (!canCancelOrders) {
-      alert("No tienes permiso para cancelar pedidos.");
-      return;
-    }
-
-    if (order.status !== "PENDIENTE") {
-      return;
-    }
-
-    const motivo = window.prompt(
-      `Motivo de cancelación del pedido ${order.orderId}:`,
-    );
-
-    // Canceló el prompt.
-    if (motivo === null) {
-      return;
-    }
-
-    const motivoLimpio = motivo.trim();
-
-    if (motivoLimpio.length < 3) {
-      alert("Escribe un motivo de cancelación válido.");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `¿Cancelar definitivamente el pedido ${order.orderId}?\n\n` +
-        "La mercancía reservada volverá a estar disponible.",
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setActionLoading(true);
-
-      await pedidosService.cancelarPedidoWeb(order.id, motivoLimpio);
-
-      await load();
-    } catch (err) {
-      console.error("Error cancelando pedido web:", err);
-
-      alert(
-        err instanceof Error ? err.message : "No se pudo cancelar el pedido.",
-      );
-    } finally {
-      setActionLoading(false);
+      setLoadingMore(false);
     }
   };
 
   const handleOpenDetail = async (id: string) => {
-    if (!canReadOrders) return;
-
     try {
       setDetailOpen(true);
       setDetailLoading(true);
       setSelectedDetail(null);
-
-      const data = await pedidosService.getById(id);
-      setSelectedDetail(data);
+      setSelectedDetail(await pedidosService.getById(id));
     } catch (err) {
       console.error("Error cargando detalle:", err);
-      setSelectedDetail(null);
     } finally {
       setDetailLoading(false);
     }
@@ -405,235 +327,37 @@ const OrdersManager: React.FC = () => {
     setSelectedDetail(null);
   };
 
-  const skeletonRows = useMemo(() => Array.from({ length: 3 }), []);
-  const skeletonCards = useMemo(() => Array.from({ length: 6 }), []);
-
-  const openAbonoModal = (apartado: Apartado) => {
-    if (!canUpdateOrders || !canCreatePayments) {
-      alert("No tienes permiso para registrar abonos.");
-      return;
-    }
-
-    setSelectedApartado(apartado);
-    setAbonoMonto("");
-    setMetodoPago("EFECTIVO");
-    setReferenciaExterna("");
-    setAbonoOpen(true);
-  };
-
-  const openLiquidarModal = (apartado: Apartado) => {
-    if (!canUpdateOrders || !canCreatePayments) {
-      alert("No tienes permiso para liquidar apartados.");
-      return;
-    }
-
-    setSelectedApartado(apartado);
-    setMetodoPago("EFECTIVO");
-    setReferenciaExterna("");
-    setLiquidarOpen(true);
-  };
-
-  const openCancelarModal = (apartado: Apartado) => {
-    if (!canCancelOrders) {
-      alert("No tienes permiso para cancelar apartados.");
-      return;
-    }
-
-    setSelectedApartado(apartado);
-    setMotivoCancelacion("");
-    setReembolsoModo("NINGUNO");
-    setMontoReembolso("");
-    setMetodoPago("EFECTIVO");
-    setReferenciaExterna("");
-    setCancelarOpen(true);
-  };
-
-  const closeActionModals = () => {
-    if (actionLoading) return;
-
-    setAbonoOpen(false);
-    setLiquidarOpen(false);
-    setCancelarOpen(false);
-    setSelectedApartado(null);
-    setAbonoMonto("");
-    setReferenciaExterna("");
-    setMotivoCancelacion("");
-    setReembolsoModo("NINGUNO");
-    setMontoReembolso("");
-  };
-
-  const handleRegistrarAbono = async () => {
-    if (!canUpdateOrders || !canCreatePayments) {
-      alert("No tienes permiso para registrar abonos.");
-      return;
-    }
-
-    if (!selectedApartado) return;
-
-    const monto = Number(abonoMonto);
-
-    if (!Number.isFinite(monto) || monto <= 0) {
-      alert("Ingresa un monto válido.");
-      return;
-    }
-
-    try {
-      setActionLoading(true);
-
-      const response = await pedidosService.registrarAbono(
-        selectedApartado.id,
-        {
-          monto,
-          metodo: metodoPago,
-          referencia_externa: referenciaExterna.trim() || null,
-        },
-      );
-
-      if (response.pago_generado?.id) {
-        await pedidosService.abrirTicketPagoPdf(
-          selectedApartado.id,
-          response.pago_generado.id,
-        );
-      }
-
-      setAbonoOpen(false);
-      setSelectedApartado(null);
-      await load();
-    } catch (err) {
-      console.error("Error registrando abono:", err);
-      alert("No se pudo registrar el abono.");
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleLiquidarApartado = async () => {
-    if (!canUpdateOrders || !canCreatePayments) {
-      alert("No tienes permiso para liquidar apartados.");
-      return;
-    }
-
-    if (!selectedApartado) return;
-
-    try {
-      setActionLoading(true);
-
-      const response = await pedidosService.liquidar(selectedApartado.id, {
-        metodo: metodoPago,
-        referencia_externa: referenciaExterna.trim() || null,
-      });
-
-      if (response.pago_generado?.id) {
-        await pedidosService.abrirTicketPagoPdf(
-          selectedApartado.id,
-          response.pago_generado.id,
-        );
-      }
-
-      setLiquidarOpen(false);
-      setSelectedApartado(null);
-      await load();
-    } catch (err) {
-      console.error("Error liquidando apartado:", err);
-      alert("No se pudo liquidar el apartado.");
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCancelarApartado = async () => {
-    if (!canCancelOrders) {
-      alert("No tienes permiso para cancelar apartados.");
-      return;
-    }
-
-    if (!selectedApartado) return;
-
-    const motivo = motivoCancelacion.trim();
-
-    if (motivo.length < 3) {
-      alert("Escribe un motivo de cancelación.");
-      return;
-    }
-
-    try {
-      setActionLoading(true);
-
-      const paid = Number(selectedApartado.paid || 0);
-      const montoParcial = Number(montoReembolso);
-
-      if (reembolsoModo === "PARCIAL") {
-        if (!Number.isFinite(montoParcial) || montoParcial <= 0) {
-          alert("Ingresa un monto de reembolso parcial válido.");
-          return;
-        }
-        if (montoParcial > paid) {
-          alert("El reembolso no puede exceder lo pagado.");
-          return;
-        }
-      }
-
-      const response = await pedidosService.cancelar(selectedApartado.id, {
-        motivo_cancelacion: motivo,
-        reembolso: {
-          modo: reembolsoModo,
-          monto: reembolsoModo === "PARCIAL" ? montoParcial : null,
-          metodo: reembolsoModo === "NINGUNO" ? null : metodoPago,
-          referencia_externa:
-            reembolsoModo === "NINGUNO"
-              ? null
-              : referenciaExterna.trim() || null,
-        },
-      });
-
-      if (response.reembolso_generado?.id) {
-        await pedidosService.abrirTicketPagoPdf(
-          selectedApartado.id,
-          response.reembolso_generado.id,
-        );
-      }
-
-      setCancelarOpen(false);
-      setSelectedApartado(null);
-      await load();
-    } catch (err) {
-      console.error("Error cancelando apartado:", err);
-      alert("No se pudo cancelar el apartado.");
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleOpenTicketPdf = async (id: string | number) => {
-    if (!canReadOrders) return;
-
+  const abrirTicket = async (abrir: () => Promise<void>) => {
     try {
       setTicketLoading(true);
-      await pedidosService.abrirTicketPdf(id);
+      await abrir();
     } catch (err) {
-      console.error("Error abriendo ticket PDF:", err);
-      alert("No se pudo abrir el ticket PDF.");
+      setDetailOpen(false);
+      setError(mensajeDe(err, "No se pudo abrir el ticket."));
     } finally {
       setTicketLoading(false);
     }
   };
 
-  const handleOpenPagoTicketPdf = async (pedidoId: string, pagoId: string) => {
-    if (!canReadPayments) {
-      alert("No tienes permiso para consultar tickets de pago.");
-      return;
-    }
-
-    try {
-      setTicketLoading(true);
-      await pedidosService.abrirTicketPagoPdf(pedidoId, pagoId);
-    } catch (err) {
-      console.error("Error abriendo ticket de pago:", err);
-      alert("No se pudo abrir el ticket de pago.");
-    } finally {
-      setTicketLoading(false);
-    }
-  };
+  const lista = tabValue === 0 ? orders : apartados;
+  const pie =
+    !loading && lista.items.length > 0 ? (
+      <Box className={styles.pie}>
+        <span>
+          Mostrando {lista.items.length} de {lista.total}
+        </span>
+        {lista.items.length < lista.total ? (
+          <Button
+            variant="outlined"
+            className={styles.viewBtn}
+            disabled={loadingMore}
+            onClick={() => void cargarMas()}
+          >
+            {loadingMore ? "Cargando..." : "Cargar más"}
+          </Button>
+        ) : null}
+      </Box>
+    ) : null;
 
   if (!canReadOrders) {
     return (
@@ -658,6 +382,17 @@ const OrdersManager: React.FC = () => {
       <Typography variant="h4" className={styles.title}>
         Gestión de Pedidos
       </Typography>
+
+      {error ? (
+        <Alert severity="error" className={styles.aviso} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      ) : null}
+      {aviso ? (
+        <Alert severity="success" className={styles.aviso} onClose={() => setAviso(null)}>
+          {aviso}
+        </Alert>
+      ) : null}
 
       <Paper className={styles.tabsPaper}>
         <Tabs
@@ -720,7 +455,7 @@ const OrdersManager: React.FC = () => {
 
         <Grid container spacing={3}>
           {loading ? (
-            skeletonRows.map((_, idx) => (
+            Array.from({ length: 3 }, (_, idx) => (
               <Grid size={{ xs: 12 }} key={idx}>
                 <Card className={styles.orderCard}>
                   <CardContent>
@@ -748,8 +483,8 @@ const OrdersManager: React.FC = () => {
                 </Card>
               </Grid>
             ))
-          ) : orders.length > 0 ? (
-            orders.map((order) => (
+          ) : orders.items.length > 0 ? (
+            orders.items.map((order) => (
               <Grid size={{ xs: 12 }} key={order.id}>
                 <Card className={styles.orderCard}>
                   <CardContent>
@@ -779,7 +514,8 @@ const OrdersManager: React.FC = () => {
                             variant="body2"
                             className={styles.orderCustomerText}
                           >
-                            Cliente: {order.customer} • {order.items} artículos
+                            {order.customer}, {order.items}{" "}
+                            {order.items === 1 ? "artículo" : "artículos"}
                           </Typography>
                         </Box>
 
@@ -788,7 +524,20 @@ const OrdersManager: React.FC = () => {
                           className={styles.orderTime}
                         >
                           {order.time}
+                          {order.entrega
+                            ? order.entrega === "RECOGER"
+                              ? ", recoge en tienda"
+                              : ", envío a domicilio"
+                            : ""}
                         </Typography>
+                        {order.reservaVence ? (
+                          <Typography
+                            variant="caption"
+                            className={styles.reserva}
+                          >
+                            Sin pago, se cancela solo el {order.reservaVence}
+                          </Typography>
+                        ) : null}
                       </Box>
 
                       <Box className={styles.orderRight}>
@@ -812,55 +561,75 @@ const OrdersManager: React.FC = () => {
                         </Box>
 
                         <Box className={styles.orderActions}>
-                          {order.status === "PENDIENTE" && (
-                            <>
+                          {order.status === "PENDIENTE" && canUpdateOrders && (
+                            <Button
+                              size="small"
+                              variant="contained"
+                              className={styles.primaryButton}
+                              onClick={() =>
+                                setAccionWeb({
+                                  accion: "confirmar",
+                                  pedido: order,
+                                })
+                              }
+                            >
+                              Confirmar pago
+                            </Button>
+                          )}
+
+                          {order.status === "PENDIENTE" && canCancelOrders && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              className={styles.dangerButton}
+                              onClick={() =>
+                                setAccionWeb({
+                                  accion: "cancelar",
+                                  pedido: order,
+                                })
+                              }
+                            >
+                              Cancelar
+                            </Button>
+                          )}
+
+                          {order.status === "PAGADO" &&
+                            order.entrega !== "RECOGER" &&
+                            canUpdateOrders && (
                               <Button
                                 size="small"
                                 variant="contained"
-                                disabled={actionLoading}
+                                className={styles.primaryButton}
+                                startIcon={<LocalShipping />}
                                 onClick={() =>
-                                  void handleConfirmarPagoWeb(order)
+                                  setAccionWeb({
+                                    accion: "enviar",
+                                    pedido: order,
+                                  })
                                 }
                               >
-                                Confirmar pago
+                                Marcar enviado
                               </Button>
+                            )}
 
+                          {(order.status === "ENVIADO" ||
+                            (order.status === "PAGADO" &&
+                              order.entrega === "RECOGER")) &&
+                            canUpdateOrders && (
                               <Button
                                 size="small"
-                                variant="outlined"
-                                color="error"
-                                disabled={actionLoading}
+                                variant="contained"
+                                className={styles.primaryButton}
                                 onClick={() =>
-                                  void handleCancelarPedidoWeb(order)
+                                  setAccionWeb({
+                                    accion: "entregar",
+                                    pedido: order,
+                                  })
                                 }
                               >
-                                Cancelar
+                                Marcar entregado
                               </Button>
-                            </>
-                          )}
-
-                          {order.status === "PAGADO" && (
-                            <Button
-                              size="small"
-                              variant="contained"
-                              startIcon={<LocalShipping />}
-                              disabled={actionLoading}
-                              onClick={() => void handleMarcarEnviado(order)}
-                            >
-                              Marcar enviado
-                            </Button>
-                          )}
-
-                          {order.status === "ENVIADO" && (
-                            <Button
-                              size="small"
-                              variant="contained"
-                              disabled={actionLoading}
-                              onClick={() => void handleMarcarEntregado(order)}
-                            >
-                              Marcar entregado
-                            </Button>
-                          )}
+                            )}
                         </Box>
                       </Box>
                     </Box>
@@ -884,6 +653,7 @@ const OrdersManager: React.FC = () => {
             </Grid>
           )}
         </Grid>
+        {pie}
       </TabPanel>
 
       <TabPanel value={tabValue} index={1}>
@@ -924,7 +694,7 @@ const OrdersManager: React.FC = () => {
 
         <Grid container spacing={3}>
           {loading ? (
-            skeletonCards.map((_, idx) => (
+            Array.from({ length: 6 }, (_, idx) => (
               <Grid size={{ xs: 12, md: 6, lg: 4 }} key={idx}>
                 <Card className={styles.apartadoCard}>
                   <CardContent>
@@ -967,8 +737,8 @@ const OrdersManager: React.FC = () => {
                 </Card>
               </Grid>
             ))
-          ) : apartados.length > 0 ? (
-            apartados.map((apartado) => (
+          ) : apartados.items.length > 0 ? (
+            apartados.items.map((apartado) => (
               <Grid size={{ xs: 12, md: 6, lg: 4 }} key={apartado.id}>
                 <Card className={styles.apartadoCard}>
                   <CardContent>
@@ -1003,13 +773,25 @@ const OrdersManager: React.FC = () => {
                         <Chip
                           label={getApartadoStatusLabel(apartado.estado)}
                           size="small"
-                          className={styles.deadlineChip}
+                          className={`${styles.statusChip} ${
+                            apartado.estado === "LIQUIDADO"
+                              ? styles.statusDone
+                              : apartado.estado === "ACTIVO"
+                                ? styles.statusProcessing
+                                : styles.statusDefault
+                          }`}
                         />
 
                         <Chip
-                          label={`Vence: ${apartado.deadline}`}
+                          label={etiquetaVencimiento(apartado)}
                           size="small"
-                          className={styles.deadlineChip}
+                          className={
+                            apartado.estado === "ACTIVO" &&
+                            apartado.diasRestantes !== null &&
+                            apartado.diasRestantes <= (config?.diasAviso ?? 0)
+                              ? styles.porVencerChip
+                              : styles.deadlineChip
+                          }
                         />
                       </Box>
                     </Box>
@@ -1094,49 +876,58 @@ const OrdersManager: React.FC = () => {
                         Ver detalle
                       </Button>
 
-                      <Box className={styles.apartadoBtnsActions}>
-                        <Button
-                          fullWidth
-                          variant="contained"
-                          startIcon={<AttachMoney />}
-                          className={styles.primaryButton}
-                          disabled={
-                            apartado.estado !== "ACTIVO" ||
-                            !canUpdateOrders ||
-                            !canCreatePayments
-                          }
-                          onClick={() => openAbonoModal(apartado)}
-                        >
-                          Abonar
-                        </Button>
+                      {apartado.estado === "ACTIVO" ? (
+                        <Box className={styles.apartadoBtnsActions}>
+                          {canAbonar &&
+                          apartado.remaining > 0 &&
+                          config?.permitirAbonos !== false ? (
+                            <Button
+                              variant="contained"
+                              startIcon={<AttachMoney />}
+                              className={styles.primaryButton}
+                              onClick={() =>
+                                setAccionApartado({
+                                  accion: "abonar",
+                                  apartado,
+                                })
+                              }
+                            >
+                              Abonar
+                            </Button>
+                          ) : null}
 
-                        <Button
-                          fullWidth
-                          variant="contained"
-                          className={styles.primaryButton}
-                          disabled={
-                            apartado.estado !== "ACTIVO" ||
-                            !canUpdateOrders ||
-                            !canCreatePayments
-                          }
-                          onClick={() => openLiquidarModal(apartado)}
-                        >
-                          Liquidar
-                        </Button>
+                          {canLiquidar ? (
+                            <Button
+                              variant="contained"
+                              className={styles.primaryButton}
+                              onClick={() =>
+                                setAccionApartado({
+                                  accion: "liquidar",
+                                  apartado,
+                                })
+                              }
+                            >
+                              Liquidar
+                            </Button>
+                          ) : null}
 
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          startIcon={<Cancel />}
-                          className={styles.dangerButton}
-                          disabled={
-                            apartado.estado !== "ACTIVO" || !canCancelOrders
-                          }
-                          onClick={() => openCancelarModal(apartado)}
-                        >
-                          Cancelar
-                        </Button>
-                      </Box>
+                          {canCancelarApartado ? (
+                            <Button
+                              variant="outlined"
+                              startIcon={<Cancel />}
+                              className={styles.dangerButton}
+                              onClick={() =>
+                                setAccionApartado({
+                                  accion: "cancelar",
+                                  apartado,
+                                })
+                              }
+                            >
+                              Cancelar
+                            </Button>
+                          ) : null}
+                        </Box>
+                      ) : null}
                     </Box>
                   </CardContent>
                 </Card>
@@ -1158,6 +949,7 @@ const OrdersManager: React.FC = () => {
             </Grid>
           )}
         </Grid>
+        {pie}
       </TabPanel>
 
       <OrderDetailModal
@@ -1166,37 +958,47 @@ const OrdersManager: React.FC = () => {
         loading={detailLoading}
         detail={selectedDetail}
         ticketLoading={ticketLoading}
-        onOpenTicketPdf={(id) => void handleOpenTicketPdf(id)}
+        onOpenTicketPdf={(id) =>
+          void abrirTicket(() => pedidosService.abrirTicketPdf(id))
+        }
         onOpenPagoTicketPdf={(pedidoId, pagoId) =>
-          void handleOpenPagoTicketPdf(pedidoId, pagoId)
+          void abrirTicket(() =>
+            pedidosService.abrirTicketPagoPdf(pedidoId, pagoId),
+          )
         }
       />
 
-      <ApartadoActionModals
-        apartadoFolio={selectedApartado?.folio ?? null}
-        apartadoRemaining={selectedApartado?.remaining ?? 0}
-        abonoOpen={abonoOpen}
-        abonoMonto={abonoMonto}
-        onAbonoMontoChange={setAbonoMonto}
-        liquidarOpen={liquidarOpen}
-        cancelarOpen={cancelarOpen}
-        motivoCancelacion={motivoCancelacion}
-        onMotivoCancelacionChange={setMotivoCancelacion}
-        apartadoPaid={selectedApartado?.paid ?? 0}
-        reembolsoModo={reembolsoModo}
-        onReembolsoModoChange={setReembolsoModo}
-        montoReembolso={montoReembolso}
-        onMontoReembolsoChange={setMontoReembolso}
-        metodoPago={metodoPago}
-        onMetodoPagoChange={setMetodoPago}
-        referenciaExterna={referenciaExterna}
-        onReferenciaExternaChange={setReferenciaExterna}
-        actionLoading={actionLoading}
-        onClose={closeActionModals}
-        onRegistrarAbono={() => void handleRegistrarAbono()}
-        onLiquidarApartado={() => void handleLiquidarApartado()}
-        onCancelarApartado={() => void handleCancelarApartado()}
-      />
+      {accionWeb ? (
+        <PedidoWebAccionModal
+          {...accionWeb}
+          onClose={() => setAccionWeb(null)}
+          onHecho={(texto) => {
+            setAccionWeb(null);
+            setAviso(texto);
+            void recargar();
+          }}
+        />
+      ) : null}
+
+      {accionApartado ? (
+        <ApartadoActionsModal
+          {...accionApartado}
+          metodos={metodos}
+          anticipoNoReembolsable={config?.anticipoNoReembolsable ?? true}
+          onClose={() => setAccionApartado(null)}
+          onHecho={(texto, pagoId) => {
+            const { id } = accionApartado.apartado;
+            setAccionApartado(null);
+            setAviso(texto);
+            void recargar();
+            if (pagoId) {
+              void abrirTicket(() =>
+                pedidosService.abrirTicketPagoPdf(id, pagoId),
+              );
+            }
+          }}
+        />
+      ) : null}
     </Box>
   );
 };

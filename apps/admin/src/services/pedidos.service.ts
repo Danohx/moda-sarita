@@ -28,6 +28,9 @@ export type Order = {
   total: number;
   status: OrderStatus;
   time: string;
+  entrega: "RECOGER" | "DOMICILIO" | null;
+  metodoSolicitado: string | null;
+  reservaVence: string | null;
 };
 
 export type Apartado = {
@@ -38,21 +41,22 @@ export type Apartado = {
   paid: number;
   remaining: number;
   deadline: string;
+  /** Días que faltan para el vencimiento; negativo si ya pasó. */
+  diasRestantes: number | null;
   progress: number;
   estado: ApartadoEstado;
 };
 
-export type OrdersData = {
-  orders: Order[];
-  apartados: Apartado[];
+type ListaParams<Estado> = {
+  q?: string;
+  estado: "TODOS" | Estado;
+  cliente_id?: string;
+  offset?: number;
 };
 
-type GetOrdersDataParams = {
-  q?: string;
-  webEstado?: WebEstadoFilter;
-  apartadoEstado?: ApartadoEstadoFilter;
-  cliente_id?: string;
-};
+export type Pagina<T> = { items: T[]; total: number };
+
+const POR_PAGINA = 30;
 
 function toNumber(value: string | number | null | undefined) {
   const n = Number(value ?? 0);
@@ -62,13 +66,25 @@ function toNumber(value: string | number | null | undefined) {
 function formatFechaCorta(value?: string | null) {
   if (!value) return "Sin fecha";
 
-  const date = new Date(value);
+  const date = fechaLocal(value);
   if (Number.isNaN(date.getTime())) return "Sin fecha";
 
   return new Intl.DateTimeFormat("es-MX", {
     day: "2-digit",
     month: "short",
   }).format(date);
+}
+
+/** Fecha sin hora: se toma tal cual para que la zona horaria no reste un día. */
+function fechaLocal(value: string) {
+  return new Date(`${value.slice(0, 10)}T00:00:00`);
+}
+
+function diasHasta(value?: string | null) {
+  if (!value) return null;
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  return Math.round((fechaLocal(value).getTime() - hoy.getTime()) / 86_400_000);
 }
 
 function formatFechaHora(value?: string | null) {
@@ -94,6 +110,11 @@ function mapPedidoWeb(pedido: PedidoResumen): Order {
     total: toNumber(pedido.total),
     status: pedido.estado as OrderStatus,
     time: formatFechaHora(pedido.fecha_creacion),
+    entrega: pedido.tipo_entrega ?? null,
+    metodoSolicitado: pedido.metodo_pago_solicitado ?? null,
+    reservaVence: pedido.reserva_vence_at
+      ? formatFechaHora(pedido.reserva_vence_at)
+      : null,
   };
 }
 
@@ -113,47 +134,42 @@ function mapApartado(pedido: PedidoResumen): Apartado {
     paid,
     remaining,
     deadline: formatFechaCorta(pedido.fecha_limite_apartado),
+    diasRestantes: diasHasta(pedido.fecha_limite_apartado),
     progress,
     estado: pedido.estado as ApartadoEstado,
   };
 }
 
 export const pedidosService = {
-  async getOrdersData(params: GetOrdersDataParams = {}): Promise<OrdersData> {
-    const q = params.q?.trim() || undefined;
-
-    const webEstado =
-      params.webEstado && params.webEstado !== "TODOS"
-        ? params.webEstado
-        : undefined;
-
-    const apartadoEstado =
-      params.apartadoEstado && params.apartadoEstado !== "TODOS"
-        ? params.apartadoEstado
-        : undefined;
-
-    const [webResponse, apartadosResponse] = await Promise.all([
-      pedidosApi.getAll({
-        tipo: "WEB",
-        estado: webEstado,
-        cliente_id: params.cliente_id,
-        q,
-        limit: 100,
-        offset: 0,
-      }),
-      pedidosApi.getAll({
-        tipo: "APARTADO",
-        estado: apartadoEstado,
-        cliente_id: params.cliente_id,
-        q,
-        limit: 100,
-        offset: 0,
-      }),
-    ]);
-
+  async getPedidosWeb(params: ListaParams<OrderStatus>): Promise<Pagina<Order>> {
+    const response = await pedidosApi.getAll({
+      tipo: "WEB",
+      estado: params.estado === "TODOS" ? undefined : params.estado,
+      cliente_id: params.cliente_id,
+      q: params.q?.trim() || undefined,
+      limit: POR_PAGINA,
+      offset: params.offset ?? 0,
+    });
     return {
-      orders: (webResponse.data ?? []).map(mapPedidoWeb),
-      apartados: (apartadosResponse.data ?? []).map(mapApartado),
+      items: (response.data ?? []).map(mapPedidoWeb),
+      total: response.total ?? 0,
+    };
+  },
+
+  async getApartados(
+    params: ListaParams<ApartadoEstado>,
+  ): Promise<Pagina<Apartado>> {
+    const response = await pedidosApi.getAll({
+      tipo: "APARTADO",
+      estado: params.estado === "TODOS" ? undefined : params.estado,
+      cliente_id: params.cliente_id,
+      q: params.q?.trim() || undefined,
+      limit: POR_PAGINA,
+      offset: params.offset ?? 0,
+    });
+    return {
+      items: (response.data ?? []).map(mapApartado),
+      total: response.total ?? 0,
     };
   },
 

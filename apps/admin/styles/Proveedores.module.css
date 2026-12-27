@@ -1,0 +1,230 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-family: var(--font-primary);
+  color: var(--color-text);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-h2);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: var(--font-size-aux);
+}
+
+.primaryBtn,
+.filter,
+.filterActive,
+.rowBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--border-radius-medium);
+  font-family: inherit;
+  font-size: var(--font-size-aux);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primaryBtn {
+  min-height: 44px;
+  padding: 0 18px;
+  border: none;
+  background: var(--color-primary-vibrant);
+  color: var(--color-text-on-vibrant);
+}
+
+.primaryBtn:hover {
+  background: var(--color-primary-vibrant-hover);
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.search {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-medium);
+}
+
+.search:focus-within {
+  border-color: var(--color-primary-vibrant);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-aux);
+  color: inherit;
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+}
+
+.filter,
+.filterActive {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: inherit;
+}
+
+.filterActive {
+  border-color: var(--color-primary-vibrant);
+  background: var(--color-primary-bg);
+  color: var(--color-primary-vibrant-hover);
+}
+
+.errorBox {
+  padding: 12px 14px;
+  border-radius: var(--border-radius-medium);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: var(--font-size-aux);
+  font-weight: 700;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 220px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-large);
+  text-align: center;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-large);
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: var(--font-size-aux);
+}
+
+.table th,
+.table td {
+  padding: 14px 16px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--color-border);
+}
+
+.table strong,
+.table small,
+.table td a {
+  display: block;
+}
+
+.table small {
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+
+.table td a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.table td a:hover {
+  color: var(--color-primary-vibrant-hover);
+  text-decoration: underline;
+}
+
+.on,
+.off {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--border-radius-small);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.on {
+  background: var(--color-success-bg);
+  color: #166534;
+}
+
+.off {
+  background: var(--color-border);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rowBtn {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
+  color: inherit;
+}
+
+.rowBtn:hover:not(:disabled) {
+  border-color: var(--color-primary-vibrant);
+  color: var(--color-primary-vibrant-hover);
+}
+
+.rowBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

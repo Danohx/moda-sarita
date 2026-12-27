@@ -92,6 +92,18 @@ export const checkoutApi = {
         "Idempotency-Key": idempotencyKey,
       },
     }),
+  /** Página de Mercado Pago donde se paga el pedido; null si ya está pagado. */
+  iniciarMercadoPago: (pedidoId: string) =>
+    apiFetch<{ ok: boolean; data: { pagado: boolean; checkout_url: string | null } }>(
+      `${CHECKOUT_ENDPOINTS.pedidos}/${pedidoId}/mercado-pago`,
+      { method: "POST" },
+    ),
+  /** Consulta el pago en Mercado Pago y confirma el pedido si ya se recibió. */
+  verificarMercadoPago: (pedidoId: string) =>
+    apiFetch<{ ok: boolean; data: { pagado: boolean; estado: string | null } }>(
+      `${CHECKOUT_ENDPOINTS.pedidos}/${pedidoId}/mercado-pago/verificar`,
+      { method: "POST" },
+    ),
   validarCupon: (payload: {
     codigo: string;
     items: {

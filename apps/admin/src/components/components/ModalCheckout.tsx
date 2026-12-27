@@ -19,6 +19,7 @@ import type {
   SimulacionCredito,
 } from "@admin/types/credito.types";
 import type { ClientePOS } from "./ModalClientes";
+import DescuentosVenta, { type DescuentosVentaProps } from "./DescuentosVenta";
 
 interface ResumenItem {
   nombre: string;
@@ -43,6 +44,8 @@ interface ModalCheckoutProps {
   subtotal: number;
   iva: number;
   total: number;
+  error?: string | null;
+  descuentos: DescuentosVentaProps;
   cliente?: ClientePOS | null;
   procesando?: boolean;
   onPagar: (credito?: CreditCheckoutConfig) => void;
@@ -52,8 +55,9 @@ interface ModalCheckoutProps {
   onMetodoPagoChange: (codigo: string) => void;
   referenciaExterna: string;
   onReferenciaExternaChange: (value: string) => void;
-  montoRecibido: number;
-  onMontoRecibidoChange: (value: number) => void;
+  /** null: paga exacto. */
+  montoRecibido: number | null;
+  onMontoRecibidoChange: (value: number | null) => void;
   cambio: number;
   requiereReferencia: boolean;
   permiteCambio: boolean;
@@ -72,7 +76,8 @@ const fmt = (v: number) => CURRENCY_FORMATTER.format(Number(v || 0));
 function tomorrowPlus(days: number) {
   const date = new Date();
   date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  // en-CA da AAAA-MM-DD en hora local; toISOString se adelanta un día de noche.
+  return date.toLocaleDateString("en-CA");
 }
 
 function getMetodoIcon(codigo: string) {
@@ -90,6 +95,8 @@ export const ModalCheckout: React.FC<ModalCheckoutProps> = ({
   subtotal,
   iva,
   total,
+  error,
+  descuentos,
   cliente,
   procesando = false,
   onPagar,
@@ -249,12 +256,12 @@ export const ModalCheckout: React.FC<ModalCheckoutProps> = ({
   }
 
   return (
-    <div className={styles.overlay} onClick={onCerrar}>
+    <div className={styles.overlay} onClick={procesando ? undefined : onCerrar}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <div className={styles.headerIcon}><ShoppingBag size={20} /></div>
           <div><h2 className={styles.titulo}>Cobro</h2>{clienteNombre && <p className={styles.subtitulo}><User size={11} /> {clienteNombre}</p>}</div>
-          <button className={styles.cerrarBtn} onClick={onCerrar} type="button"><X size={20} /></button>
+          <button className={styles.cerrarBtn} onClick={onCerrar} disabled={procesando} aria-label="Cerrar" type="button"><X size={20} /></button>
         </div>
 
         <div className={styles.body}>
@@ -262,24 +269,28 @@ export const ModalCheckout: React.FC<ModalCheckoutProps> = ({
             {items.map((item, i) => <div key={`${item.nombre}-${i}`} className={styles.resumenRow}><span className={styles.resumenNombre}>{item.nombre}{item.variante && <span className={styles.resumenVariante}> · {item.variante}</span>}<span className={styles.resumenCantidad}> ×{item.cantidad}</span></span><span className={styles.resumenPrecio}>{fmt(item.precio * item.cantidad)}</span></div>)}
           </div>
 
+          <DescuentosVenta {...descuentos} />
+
           <div className={styles.totalesCard}>
             <div className={styles.totalRow}><span>Subtotal</span><span>{fmt(subtotal)}</span></div>
+            {descuentos.manual > 0 ? <div className={styles.totalRow}><span>Descuento</span><span>{fmt(-descuentos.manual)}</span></div> : null}
+            {descuentos.cupon ? <div className={styles.totalRow}><span>Cupón {descuentos.cupon.codigo}</span><span>{fmt(-descuentos.cupon.descuento)}</span></div> : null}
             <div className={styles.totalRow}><span>IVA incluido</span><span>{fmt(iva)}</span></div>
             <div className={styles.totalRowFinal}><span>Total</span><span>{fmt(total)}</span></div>
           </div>
 
           <div className={styles.metodos}>
-            {metodosPago.length === 0 ? <p className={styles.errorText}>No hay métodos de pago activos para punto de venta.</p> : metodosPago.map((metodo) => <button key={metodo.codigo} type="button" className={`${styles.metodoBtn} ${metodoPago === metodo.codigo ? styles.metodoActivo : ""}`} onClick={() => { onMetodoPagoChange(metodo.codigo); onReferenciaExternaChange(""); onMontoRecibidoChange(total); }}><span className={styles.metodoIcono}>{getMetodoIcon(metodo.codigo)}</span><span className={styles.metodoLabel}>{metodo.nombre}</span></button>)}
+            {metodosPago.length === 0 ? <p className={styles.errorText}>No hay métodos de pago activos para punto de venta.</p> : metodosPago.map((metodo) => <button key={metodo.codigo} type="button" className={`${styles.metodoBtn} ${metodoPago === metodo.codigo ? styles.metodoActivo : ""}`} onClick={() => { onMetodoPagoChange(metodo.codigo); }}><span className={styles.metodoIcono}>{getMetodoIcon(metodo.codigo)}</span><span className={styles.metodoLabel}>{metodo.nombre}</span></button>)}
           </div>
 
           {requiereReferencia && !esMetodoCredito ? <div className={styles.efectivoSection}><label className={styles.fieldLabel}>Referencia</label><div className={styles.inputWrap}><input type="text" className={styles.montoInput} placeholder="Folio, autorización o referencia" value={referenciaExterna} onChange={(e) => onReferenciaExternaChange(e.target.value)} /></div>{!referenciaExterna.trim() && <p className={styles.errorText}>Este método requiere referencia.</p>}</div> : null}
 
-          {permiteCambio && !esMetodoCredito ? <div className={styles.efectivoSection}><label className={styles.fieldLabel}>Monto recibido</label><div className={styles.inputWrap}><span className={styles.inputPrefix}>$</span><input type="number" className={styles.montoInput} value={montoRecibido || ""} onChange={(e) => onMontoRecibidoChange(Number(e.target.value || 0))} min={0} step="0.01" /></div><div className={styles.sugeridos}>{montosSugeridos.map((monto) => <button key={monto} type="button" className={styles.sugeridoBtn} onClick={() => onMontoRecibidoChange(monto)}>{fmt(monto)}</button>)}</div>{pagoEfectivoInsuficiente ? <p className={styles.errorText}>El monto recibido no puede ser menor al total.</p> : montoRecibido > 0 ? <div className={styles.cambioRow}><span>Cambio</span><span className={styles.cambioValor}>{fmt(cambio)}</span></div> : null}</div> : null}
+          {permiteCambio && !esMetodoCredito ? <div className={styles.efectivoSection}><label className={styles.fieldLabel}>Monto recibido</label><div className={styles.inputWrap}><span className={styles.inputPrefix}>$</span><input type="number" className={styles.montoInput} placeholder={total.toFixed(2)} value={montoRecibido ?? ""} onChange={(e) => onMontoRecibidoChange(e.target.value === "" ? null : Number(e.target.value))} min={0} step="0.01" /></div><div className={styles.sugeridos}>{montosSugeridos.map((monto) => <button key={monto} type="button" className={styles.sugeridoBtn} onClick={() => onMontoRecibidoChange(monto)}>{fmt(monto)}</button>)}</div>{pagoEfectivoInsuficiente ? <p className={styles.errorText}>El monto recibido no puede ser menor al total.</p> : cambio > 0 ? <div className={styles.cambioRow}><span>Cambio</span><span className={styles.cambioValor}>{fmt(cambio)}</span></div> : null}</div> : null}
 
           {esMetodoCredito ? (
             <section className={styles.creditPlanSection}>
-              <div className={styles.creditPlanHeader}><div><h3>Plan de crédito</h3><p>La API validará límite, mora y reglas configuradas.</p></div><CalendarDays size={22} /></div>
-              {!cliente ? <p className={styles.errorText}>Selecciona un cliente para usar crédito de tienda.</p> : !canAuthorizeCredit ? <p className={styles.errorText}>No tienes permiso credito.create para autorizar esta venta.</p> : (
+              <div className={styles.creditPlanHeader}><div><h3>Plan de crédito</h3><p>Se revisan el límite, los atrasos y las reglas de crédito.</p></div><CalendarDays size={22} /></div>
+              {!cliente ? <p className={styles.errorText}>Selecciona un cliente para usar crédito de tienda.</p> : !canAuthorizeCredit ? <p className={styles.errorText}>No tienes permiso para autorizar ventas a crédito.</p> : (
                 <>
                   <div className={styles.creditFieldsGrid}>
                     <label><span>Enganche</span><input type="number" value={enganche} onChange={(e) => setEnganche(e.target.value)} min={0} max={total - 0.01} step="0.01" /></label>
@@ -308,6 +319,7 @@ export const ModalCheckout: React.FC<ModalCheckoutProps> = ({
         </div>
 
         <div className={styles.footer}>
+          {error ? <p className={styles.errorText} role="alert">{error}</p> : null}
           <button className={styles.pagarBtn} onClick={confirmar} disabled={!puedePagar || creditoSinCliente} type="button">
             {procesando ? "Procesando..." : esMetodoCredito ? `Crear venta a crédito · ${fmt(total)}` : `Confirmar pago · ${fmt(total)}`}
             <ChevronRight size={18} />

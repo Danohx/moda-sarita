@@ -507,31 +507,31 @@ export default function HistorialVentasPOS({
       const vendedor = venta.vendedorNombre || "otro cajero";
       setError(
         String(venta.vendedorId || "") === currentUserId
-          ? "No tienes permiso para devolver tus ventas POS."
-          : `Esta venta fue realizada por ${vendedor}. Necesitas autorización de un supervisor para devolver ventas de otros cajeros.`,
+          ? "No tienes permiso para anular tus ventas."
+          : `Esta venta fue realizada por ${vendedor}. Necesitas autorización de un supervisor para anular ventas de otros cajeros.`,
       );
       return;
     }
 
     if (String(venta.estado).toUpperCase() !== "PAGADO") {
-      setError("Solo se pueden devolver ventas que estén pagadas.");
+      setError("Solo se pueden anular ventas que estén pagadas.");
       return;
     }
 
     const motivo = window.prompt(
-      `Motivo de la devolución de ${venta.folioLabel}:`,
+      `No se aceptan devoluciones: anula ${venta.folioLabel} solo si se registró por error.\n\nMotivo:`,
       "",
     );
 
     if (motivo === null) return;
 
     if (!motivo.trim()) {
-      setError("El motivo de la devolución es obligatorio.");
+      setError("El motivo es obligatorio.");
       return;
     }
 
     const confirmado = window.confirm(
-      `Se devolverá ${formatMoneda(venta.totalPagado || venta.total)}, se reintegrará el stock y la venta quedará como DEVUELTO. ¿Continuar?`,
+      `Se anulará la venta completa: saldrán ${formatMoneda(venta.totalPagado || venta.total)} como reembolso y la mercancía volverá al inventario. ¿Continuar?`,
     );
 
     if (!confirmado) return;
@@ -548,7 +548,7 @@ export default function HistorialVentasPOS({
       setError(
         err instanceof Error
           ? err.message
-          : "No se pudo devolver la venta POS.",
+          : "No se pudo anular la venta.",
       );
     } finally {
       setLoading(false);
@@ -943,12 +943,12 @@ export default function HistorialVentasPOS({
                               type="button"
                               className={styles.iconButton}
                               onClick={() => void handleRefundSale(venta)}
-                              title="Devolver venta y reintegrar stock"
-                              aria-label={`Devolver venta ${venta.folioLabel}`}
+                              title="Anular una venta registrada por error"
+                              aria-label={`Anular venta ${venta.folioLabel}`}
                               disabled={loading}
                             >
                               <RotateCcw size={15} />
-                              <span>Devolver</span>
+                              <span>Anular</span>
                             </button>
                           )}
 

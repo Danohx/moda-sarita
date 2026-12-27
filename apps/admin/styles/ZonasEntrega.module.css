@@ -1,0 +1,145 @@
+.seccion {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border);
+}
+
+.encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.encabezado h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.encabezado p {
+  max-width: 62ch;
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
+.contenido {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+}
+
+.mapa {
+  height: 440px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-small);
+  background: var(--color-background);
+}
+
+.panel {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.ayuda {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.seccion .nueva,
+.seccion .deshacer {
+  color: var(--color-primary-vibrant-hover);
+  border-color: var(--color-primary-vibrant-hover);
+  text-transform: none;
+}
+
+.seccion .deshacer {
+  justify-self: start;
+}
+
+.cancelar.cancelar {
+  color: var(--color-text);
+  text-transform: none;
+}
+
+.seccion .guardar:not(:disabled) {
+  background: var(--color-primary-vibrant-hover);
+  color: #fff;
+}
+
+.guardar.guardar {
+  text-transform: none;
+}
+
+.seccion .deshacer:disabled {
+  color: rgba(92, 75, 87, 0.5);
+}
+
+.acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lista {
+  max-height: 440px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.lista li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+}
+
+.lista div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lista strong,
+.lista span {
+  display: block;
+}
+
+.lista button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--border-radius-small);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.lista button:hover {
+  background: var(--color-primary-bg);
+  color: var(--color-primary-vibrant-hover);
+}
+
+.lista .vacio {
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .contenido {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mapa {
+    height: 340px;
+  }
+}

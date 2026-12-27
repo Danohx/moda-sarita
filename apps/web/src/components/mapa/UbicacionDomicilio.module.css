@@ -1,0 +1,60 @@
+.ubicacion {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+.encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.encabezado p {
+  flex: 1 1 240px;
+  margin: 0;
+  color: #765e6d;
+  font-size: 0.9rem;
+}
+
+.encabezado button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  padding: 0 1rem;
+  border: 1px solid #e2ced9;
+  border-radius: 13px;
+  background: #fff;
+  color: #c70d6a;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.encabezado button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.mapa {
+  height: 340px;
+  border: 1px solid #eadde5;
+  border-radius: 14px;
+  background: #f6eef2;
+}
+
+.resultado,
+.fuera {
+  margin: 0;
+  color: #35202c;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.fuera {
+  color: #b4233f;
+}

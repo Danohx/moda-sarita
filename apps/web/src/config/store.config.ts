@@ -7,7 +7,7 @@ export const STORE_CONFIG = {
   facebookUrl: "https://www.facebook.com/profile.php?id=100064330681893",
   pickupLabel: "Recoge sin costo en boutique",
   deliveryLabel: "Entrega disponible según tu zona",
-  finalSaleMessage: "Ventas finales. Actualmente no se realizan cambios.",
+  finalSaleMessage: "Ventas finales. No se aceptan cambios ni devoluciones.",
 } as const;
 
 export const FALLBACK_CATEGORIES = [

@@ -587,7 +587,7 @@ export default function HistorialCortes() {
                       </div>
                     </td>
                     <td className={styles.moneyCell}>
-                      {fmt(corte.total_sistema)}
+                      {isClosed ? fmt(corte.total_sistema) : "---"}
                     </td>
                     <td className={styles.moneyCell}>
                       {isClosed ? fmt(corte.total_real ?? 0) : "---"}

@@ -106,6 +106,11 @@ export const API_ENDPOINTS = {
       `/inventario/productos/${id}/movimientos`,
     movimientos: "/inventario/movimientos",
   },
+  proveedores: {
+    list: "/proveedores",
+    byId: (id: string | number) => `/proveedores/${id}`,
+    status: (id: string | number) => `/proveedores/${id}/status`,
+  },
   monitoring: {
     summary: "/monitoring/summary",
     tables: "/monitoring/tables",
@@ -132,7 +137,6 @@ export const API_ENDPOINTS = {
     credito: (id: string | number) => `/clientes/${id}/credito`,
     movimientosCredito: (id: string | number) =>
       `/clientes/${id}/movimientos-credito`,
-    abonoCredito: (id: string | number) => `/clientes/${id}/abonos`,
     direcciones: (id: string | number) => `/clientes/${id}/direcciones`,
     direccionPrincipal: (id: string | number, direccionId: string | number) =>
       `/clientes/${id}/direcciones/${direccionId}/principal`,
@@ -171,14 +175,12 @@ export const API_ENDPOINTS = {
     historial: "/ventas/historial",
     historialById: (id: string | number) => `/ventas/historial/${id}`,
     apartados: "/ventas/apartados",
-    abonos: (id: string | number) => `/ventas/apartados/${id}/abonos`,
-    liquidar: (id: string | number) => `/ventas/apartados/${id}/liquidar`,
-    cancelar: (id: string | number) => `/ventas/apartados/${id}/cancelar`,
+    configuracion: "/ventas/configuracion",
+    validarCupon: "/ventas/pos/cupon",
     abrirCorte: "/ventas/corte/abrir",
-    corteActual: "/ventas/corte/actual",
     cerrarCorte: (id: string | number) => `/ventas/corte/${id}/cerrar`,
     historialCortes: "/ventas/corte/historial",
-    corteById: (id: string | number) => `/ventas/corte/${id}`,
+    movimientosCaja: "/corte-caja/movimientos",
     ventaTicketPdf: (id: string | number) => `/ventas/pos/${id}/ticket`,
     cancelarPos: (id: string | number) => `/ventas/pos/${id}/cancelar`,
   },

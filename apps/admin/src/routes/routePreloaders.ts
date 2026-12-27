@@ -6,6 +6,7 @@ export const adminRoutePreloaders = {
   corteCaja: () => import("../pages/admin/CorteCaja"),
   products: () => import("../pages/admin/AdminProducts"),
   inventory: () => import("../pages/admin/Inventory"),
+  suppliers: () => import("../pages/admin/ProveedoresManager"),
   customers: () => import("../pages/admin/AdminCustomers"),
   credits: () => import("../pages/admin/CreditsManager"),
   reports: () => import("../pages/admin/AdminReports"),

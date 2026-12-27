@@ -27,3 +27,9 @@
 .primaryButton:disabled,
 .secondaryButton:disabled,
 .dangerButton:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.nota {
+  margin: 0 0 0 32px;
+  font-size: 0.875rem;
+  color: #5c4b57;
+}

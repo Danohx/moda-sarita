@@ -357,8 +357,8 @@
 }
 
 .errorMessage {
-  background: #ffe5e5;
-  color: #b00020;
+  background: var(--color-danger-bg);
+  color: #b91c1c;
   padding: 10px 14px;
   border-radius: 8px;
   font-weight: 600;
@@ -841,4 +841,61 @@
   .carritoItems {
     max-height: 260px;
   }
+}
+
+/* ─── AVISOS Y CLIENTE ───────────────────────── */
+.aviso {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--border-radius-small);
+  background: var(--color-success-bg);
+  color: #166534;
+  font-size: var(--font-size-aux);
+  font-weight: 700;
+}
+
+.aviso span {
+  flex: 1;
+}
+
+.aviso button,
+.clienteQuitar {
+  display: inline-flex;
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--font-size-aux);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clienteQuitar {
+  margin-left: auto;
+}
+
+.clienteCredito {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cajaCerradaHint:has(a) {
+  opacity: 1;
+}
+
+.cajaCerradaHint a {
+  color: var(--color-primary-vibrant-hover);
+  font-weight: 700;
 }

@@ -9,6 +9,7 @@ import type { CreditoDetalle } from "@admin/types/credito.types";
 import CreditStatusChip from "@admin/components/components/creditos/CreditStatusChip";
 import CreditPaymentDialog from "@admin/components/components/creditos/CreditPaymentDialog";
 import CreditCancelDialog from "@admin/components/components/creditos/CreditCancelDialog";
+import type { CancelarCreditoPayload } from "@shared/api/credito.api";
 import styles from "../../../styles/CreditDetail.module.css";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
@@ -46,10 +47,7 @@ export default function CreditDetail() {
   const canCancelSafely = Boolean(
     credito &&
       canCancel &&
-      credito.origen !== "MIGRACION_LEGACY" &&
-      Number(credito.enganche || 0) === 0 &&
-      Number(credito.saldo_pendiente || 0) ===
-        Number(credito.monto_financiado || 0),
+      credito.origen !== "MIGRACION_LEGACY",
   );
   const progress = useMemo(() => {
     if (!credito || Number(credito.monto_financiado) <= 0) return 0;
@@ -104,13 +102,15 @@ export default function CreditDetail() {
     }
   }
 
-  async function submitCancel(motivo: string) {
+  async function submitCancel(payload: CancelarCreditoPayload) {
     if (!credito) return;
     try {
       setBusy(true);
-      await creditoService.cancelar(credito.credito_id, motivo);
+      setError(null);
+      const cancelado = await creditoService.cancelar(credito.credito_id, payload);
       setCancelOpen(false);
-      setSuccess("Crédito cancelado correctamente.");
+      const devuelto = Number(cancelado.monto_reembolsado || 0);
+      setSuccess(devuelto > 0 ? `Crédito cancelado. Se devolvieron ${money.format(devuelto)}.` : "Crédito cancelado sin devolver dinero.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cancelar el crédito.");
@@ -119,6 +119,9 @@ export default function CreditDetail() {
 
   if (loading) return <div className={styles.loading}><CircularProgress /><span>Cargando crédito...</span></div>;
   if (!credito || !data) return <Alert severity="error">{error ?? "Crédito no encontrado."}</Alert>;
+
+  // Al cancelar, la deuda se anula aunque el calendario quede como historial.
+  const cancelado = credito.estado === "CANCELADO";
 
   return (
     <Box className={styles.page}>
@@ -134,15 +137,15 @@ export default function CreditDetail() {
       <section className={styles.summaryGrid}>
         <article><span>Estado</span><CreditStatusChip estado={credito.estado} /></article>
         <article><span>Monto financiado</span><strong>{money.format(Number(credito.monto_financiado))}</strong></article>
-        <article><span>Saldo pendiente</span><strong>{money.format(Number(credito.saldo_pendiente))}</strong></article>
+        <article><span>Saldo pendiente</span><strong>{money.format(cancelado ? 0 : Number(credito.saldo_pendiente))}</strong></article>
         <article><span>Total vencido</span><strong className={Number(credito.total_vencido) > 0 ? styles.danger : ""}>{money.format(Number(credito.total_vencido || 0))}</strong></article>
         <article><span>Otorgamiento</span><strong>{date(credito.fecha_otorgamiento)}</strong></article>
-        <article><span>Próximo vencimiento</span><strong>{date(credito.proximo_vencimiento)}</strong></article>
+        <article><span>Próximo vencimiento</span><strong>{cancelado ? "—" : date(credito.proximo_vencimiento)}</strong></article>
       </section>
 
       <section className={styles.progressCard}><div><span>Avance pagado</span><strong>{progress.toFixed(1)}%</strong></div><div className={styles.progressTrack}><div style={{ width: `${progress}%` }} /></div></section>
 
-      {credito.datos_calendario_completos ? <section className={styles.card}><h2>Calendario de cuotas</h2><div className={styles.tableWrap}><table><thead><tr><th>#</th><th>Vencimiento</th><th>Programado</th><th>Pagado</th><th>Saldo</th><th>Estado</th></tr></thead><tbody>{data.cuotas.map((cuota) => <tr key={cuota.id}><td>{cuota.numero_cuota}</td><td>{date(cuota.fecha_vencimiento)}</td><td>{money.format(Number(cuota.monto_programado))}</td><td>{money.format(Number(cuota.monto_pagado))}</td><td>{money.format(Number(cuota.saldo_pendiente))}</td><td><span className={`${styles.installmentStatus} ${styles[`installment_${cuota.estado}`]}`}>{cuota.estado}</span></td></tr>)}</tbody></table></div></section> : null}
+      {credito.datos_calendario_completos ? <section className={styles.card}><h2>Calendario de cuotas</h2><div className={styles.tableWrap}><table><thead><tr><th>#</th><th>Vencimiento</th><th>Programado</th><th>Pagado</th><th>Saldo</th><th>Estado</th></tr></thead><tbody>{data.cuotas.map((cuota) => <tr key={cuota.id}><td>{cuota.numero_cuota}</td><td>{date(cuota.fecha_vencimiento)}</td><td>{money.format(Number(cuota.monto_programado))}</td><td>{money.format(Number(cuota.monto_pagado))}</td><td>{money.format(cancelado ? 0 : Number(cuota.saldo_pendiente))}</td><td><span className={`${styles.installmentStatus} ${cancelado ? "" : styles[`installment_${cuota.estado}`]}`}>{cancelado ? "CANCELADA" : cuota.estado}</span></td></tr>)}</tbody></table></div></section> : null}
 
       <section className={styles.card}>
         <h2>Pagos</h2>
@@ -228,7 +231,7 @@ export default function CreditDetail() {
       <section className={styles.card}><h2>Movimientos</h2>{data.movimientos.length === 0 ? <p className={styles.empty}>Sin movimientos.</p> : <div className={styles.timeline}>{data.movimientos.map((mov) => <article key={mov.id}><div><strong>{mov.descripcion}</strong><span>{new Date(mov.fecha).toLocaleString("es-MX")}</span></div><div><strong className={Number(mov.monto) < 0 ? styles.positive : styles.danger}>{money.format(Math.abs(Number(mov.monto)))}</strong><span>Saldo: {money.format(Number(mov.saldo_resultante))}</span></div></article>)}</div>}</section>
 
       <CreditPaymentDialog open={paymentOpen} credito={credito} loading={busy} onClose={() => setPaymentOpen(false)} onSubmit={submitPayment} />
-      <CreditCancelDialog open={cancelOpen} credito={credito} loading={busy} onClose={() => setCancelOpen(false)} onSubmit={submitCancel} />
+      <CreditCancelDialog key={String(cancelOpen)} open={cancelOpen} credito={credito} loading={busy} error={error} onClose={() => setCancelOpen(false)} onSubmit={submitCancel} />
     </Box>
   );
 }

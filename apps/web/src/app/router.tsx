@@ -72,7 +72,7 @@ export function AppRouter() {
           <Route path="contacto" element={<ContactPage />} />
           <Route path="preguntas-frecuentes" element={<FAQPage />} />
           <Route path="privacidad" element={<PublicContentPage contentKey="PRIVACIDAD" eyebrow="Información legal" fallbackTitle="Política de privacidad" fallbackText="La política de privacidad definitiva se encuentra pendiente de publicación por Moda Sarita." />} />
-          <Route path="politica-de-cambios" element={<PublicContentPage contentKey="POLITICA_CAMBIOS" eyebrow="Compras" fallbackTitle="Política de cambios" fallbackText="Actualmente todas las ventas son finales y Moda Sarita no realiza cambios. Contacta a la boutique antes de comprar si tienes dudas sobre talla, color o disponibilidad." />} />
+          <Route path="politica-de-cambios" element={<PublicContentPage contentKey="POLITICA_CAMBIOS" eyebrow="Compras" fallbackTitle="Política de cambios" fallbackText="Todas las ventas son finales: Moda Sarita no acepta cambios ni devoluciones. Contacta a la boutique antes de comprar si tienes dudas sobre talla, color o disponibilidad." />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

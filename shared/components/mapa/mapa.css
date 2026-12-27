@@ -1,0 +1,48 @@
+.leaflet-container {
+  /* Mantiene los controles del mapa por debajo de menús y diálogos. */
+  isolation: isolate;
+  font-family: inherit;
+}
+
+.mapa-zona {
+  stroke: var(--color-primary-vibrant-hover);
+  stroke-width: 2;
+  fill: var(--color-primary-vibrant);
+  fill-opacity: 0.14;
+}
+
+.mapa-zona--inactiva {
+  stroke: #6b5a66;
+  stroke-dasharray: 5 5;
+  fill: #6b5a66;
+}
+
+.mapa-zona--borrador {
+  stroke-width: 3;
+  fill-opacity: 0.26;
+}
+
+.leaflet-tooltip.mapa-etiqueta {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: #221019;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.mapa-vertice,
+.mapa-casa {
+  box-sizing: border-box;
+  border: 3px solid var(--color-primary-vibrant-hover);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.mapa-casa {
+  border: 5px solid #fff;
+  background: var(--color-primary-vibrant-hover);
+  box-shadow: 0 0 0 2px var(--color-primary-vibrant-hover);
+}

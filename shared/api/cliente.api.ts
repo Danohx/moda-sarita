@@ -45,12 +45,6 @@ export type Cliente = {
   movimientos_credito?: MovimientoCredito[];
 };
 
-export type AbonoCreditoPayload = {
-  monto: number;
-  metodo_pago?: string;
-  referencia_externa?: string | null;
-};
-
 export type ClienteCreatePayload = {
   usuario_id?: string | number | null;
   nombres: string;
@@ -200,12 +194,6 @@ export const clientesApi = {
         method: "GET",
       },
     ),
-
-  abonarCredito: (id: string | number, payload: AbonoCreditoPayload) =>
-    apiFetch<ClienteResponse>(API_ENDPOINTS.clientes.abonoCredito(id), {
-      method: "POST",
-      body: payload,
-    }),
 
   addDireccion: (id: string | number, payload: DireccionCreatePayload) =>
     apiFetch<ClienteResponse>(API_ENDPOINTS.clientes.direcciones(id), {

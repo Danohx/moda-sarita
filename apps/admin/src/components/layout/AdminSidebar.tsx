@@ -18,6 +18,7 @@ import {
   MessageSquare,
   Megaphone,
   HandCoins,
+  Factory,
   // BrainCircuit,
 } from "lucide-react";
 
@@ -163,6 +164,7 @@ const MAIN_ITEMS: SidebarItem[] = [
       "ventas.pedidos.read",
       "ventas.pedidos.update",
       "ventas.pedidos.cancel",
+      "ventas.apartados.read",
     ],
     preload: adminRoutePreloaders.orders,
   },
@@ -185,6 +187,13 @@ const MAIN_ITEMS: SidebarItem[] = [
     ],
     activePaths: ["/inventory"],
     preload: adminRoutePreloaders.inventory,
+  },
+  {
+    label: "Proveedores",
+    to: "/suppliers",
+    icon: Factory,
+    permissions: ["inventario.proveedores.read"],
+    preload: adminRoutePreloaders.suppliers,
   },
   {
     label: "Gestión de Clientes",

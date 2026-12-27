@@ -15,6 +15,7 @@ import {
   type ConfigParametro,
 } from "@admin/services/configuracion.service";
 import { TabPanel } from "./TabPanel";
+import { ZonasEntrega } from "./ZonasEntrega";
 import type { SetState } from "./types";
 
 type CheckoutSectionProps = {
@@ -187,7 +188,7 @@ export function CheckoutSection({
             <TextField
               fullWidth
               type="number"
-              label="Costo de envío a domicilio"
+              label="Costo general de envío"
               value={getCheckoutNumber("checkout.costo_envio_domicilio", 0)}
               disabled={
                 !canManageCheckoutSettings ||
@@ -203,7 +204,7 @@ export function CheckoutSection({
                 min: 0,
                 step: 0.01,
               }}
-              helperText="Tarifa aplicada a pedidos con entrega a domicilio."
+              helperText="Se cobra solo si no hay zonas de entrega activas."
             />
           </Grid>
 
@@ -262,6 +263,10 @@ export function CheckoutSection({
             />
           </Grid>
         </Grid>
+
+        {tabValue === 7 && (
+          <ZonasEntrega puedeEditar={canManageCheckoutSettings} />
+        )}
       </Paper>
     </TabPanel>
   );

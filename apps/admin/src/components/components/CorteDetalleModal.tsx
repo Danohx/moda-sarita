@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   X,
   Wallet,
@@ -12,6 +18,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import styles from "../../../styles/CorteDetalleModal.module.css";
+import MovimientosCaja from "./MovimientosCaja";
+import { ventasService } from "@admin/services/ventas.service";
+import type { CorteCaja } from "@shared/api/ventas.api";
 
 export interface CorteDetalle {
   id: string | number;
@@ -95,10 +104,32 @@ export default React.memo(function CorteDetalleModal({
 }: Props) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const corteId = corte?.id;
+  const [cargado, setCargado] = useState<CorteCaja | null>(null);
+  const detalle = cargado?.id === corteId ? cargado : null;
+
+  useEffect(() => {
+    if (corteId === undefined) return;
+    let vigente = true;
+    ventasService
+      .getCorteById(corteId)
+      .then((data) => vigente && setCargado(data))
+      .catch((err) => console.error("Error cargando el corte:", err));
+    return () => {
+      vigente = false;
+    };
+  }, [corteId]);
+
   const isClosed = Boolean(corte?.fin_turno);
-  const totalSistema = corte?.total_sistema ?? 0;
-  const totalReal = corte?.total_real ?? 0;
-  const diferencia = isClosed ? totalReal - totalSistema : 0;
+  const totalSistema = Number(
+    (isClosed ? corte?.total_sistema : detalle?.resumen?.efectivo_esperado) ?? 0,
+  );
+  const totalReal = Number(corte?.total_real ?? 0);
+  const diferencia = isClosed
+    ? Math.round((totalReal - totalSistema) * 100) / 100
+    : 0;
+  const importe = (valor?: string | number) =>
+    detalle ? fmt(Number(valor ?? 0)) : "---";
   const tone = getTone(isClosed, diferencia);
   const toneLabel = getToneLabel(tone);
 
@@ -330,21 +361,45 @@ export default React.memo(function CorteDetalleModal({
                 <div className={styles.bigNumber}>
                   <span>Total esperado</span>
                   <strong>
-                    {isClosed ? fmt(totalSistema) : "Calculando al cerrar..."}
+                    {isClosed || detalle ? fmt(totalSistema) : "---"}
                   </strong>
                 </div>
 
                 <div className={styles.rows}>
                   <div className={styles.row}>
-                    <span>Ventas del turno</span>
-                    <strong>{isClosed ? fmt(totalSistema) : "---"}</strong>
+                    <span>Fondo inicial</span>
+                    <strong>{importe(detalle?.resumen?.fondo_inicial)}</strong>
                   </div>
                   <div className={styles.row}>
-                    <span>Fondo de caja inicial</span>
-                    <strong>{fmt(0)}</strong>
+                    <span>Cobros en efectivo, menos reembolsos</span>
+                    <strong>{importe(detalle?.resumen?.total_efectivo)}</strong>
+                  </div>
+                  <div className={styles.row}>
+                    <span>Otras entradas</span>
+                    <strong>{importe(detalle?.movimientos_caja?.entradas)}</strong>
+                  </div>
+                  <div className={styles.row}>
+                    <span>Retiros</span>
+                    <strong>
+                      {importe(-(detalle?.movimientos_caja?.retiros ?? 0))}
+                    </strong>
                   </div>
                 </div>
               </div>
+
+              {detalle?.movimientos_caja?.items.length ? (
+                <div className={styles.card}>
+                  <div className={styles.cardHead}>
+                    <h3 className={styles.cardTitle}>Entradas y retiros</h3>
+                  </div>
+                  <MovimientosCaja
+                    movimientos={detalle.movimientos_caja.items}
+                    efectivoEsperado={totalSistema}
+                    puedeRegistrar={false}
+                    onRegistrado={async () => undefined}
+                  />
+                </div>
+              ) : null}
             </div>
 
             <div className={styles.col}>

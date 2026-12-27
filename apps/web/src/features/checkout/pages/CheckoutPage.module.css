@@ -618,3 +618,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+.zonaCubierta,
+.zonaFuera {
+  margin: 1rem 0 0;
+  color: #35202c;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.zonaFuera {
+  color: #b4233f;
+}
