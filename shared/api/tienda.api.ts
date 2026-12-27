@@ -6,6 +6,8 @@ const TIENDA_ENDPOINTS = {
   direccionById: (id: string | number) => `/tienda/direcciones/${id}`,
   direccionPrincipal: (id: string | number) =>
     `/tienda/direcciones/${id}/principal`,
+  direccionUbicacion: (id: string | number) =>
+    `/tienda/direcciones/${id}/ubicacion`,
   pedidos: "/tienda/pedidos",
   pedidoById: (id: string | number) => `/tienda/pedidos/${id}`,
   cancelarPedido: (id: string | number) => `/tienda/pedidos/${id}/cancelar`,
@@ -50,6 +52,8 @@ export type TiendaDireccion = {
   estado: string;
   codigo_postal: string;
   referencias?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
   es_principal: boolean;
 };
 
@@ -206,6 +210,12 @@ export const tiendaApi = {
       TIENDA_ENDPOINTS.direccionPrincipal(id),
       { method: "PATCH" },
     ),
+
+  setUbicacionDireccion: (id: string | number, latitud: number, longitud: number) =>
+    apiFetch<ApiResponse<TiendaDireccion>>(TIENDA_ENDPOINTS.direccionUbicacion(id), {
+      method: "PATCH",
+      body: { latitud, longitud },
+    }),
 
   deleteDireccion: (id: string | number) =>
     apiFetch<ApiResponse<{ id: string }>>(TIENDA_ENDPOINTS.direccionById(id), {

@@ -1,0 +1,6 @@
+.pago { display:grid; gap:.8rem; justify-items:center; padding:1.1rem; border:1px solid #eadde5; border-radius:15px; background:#fcf8fa; text-align:center; }
+.pago p { margin:0; color:#5f4a56; line-height:1.55; }
+.pago button { display:inline-flex; align-items:center; gap:.5rem; }
+.pago button:disabled { opacity:.65; cursor:wait; }
+.pago .error { color:#b3261e; font-weight:600; }
+@media(max-width:620px){.pago button{width:100%;justify-content:center}}

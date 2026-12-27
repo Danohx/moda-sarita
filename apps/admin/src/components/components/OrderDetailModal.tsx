@@ -393,6 +393,25 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         Referencias: {direccion.referencias}
                       </>
                     ) : null}
+                    {direccion.zona_entrega ? (
+                      <>
+                        <br />
+                        Zona: {direccion.zona_entrega}
+                      </>
+                    ) : null}
+                    {direccion.latitud != null && direccion.longitud != null ? (
+                      <>
+                        <br />
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${direccion.latitud},${direccion.longitud}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: "var(--color-primary-vibrant-hover)", fontWeight: 700 }}
+                        >
+                          Ver ubicación en el mapa
+                        </a>
+                      </>
+                    ) : null}
                   </Typography>
                 ) : pedido.tipo_entrega === "DOMICILIO" ? (
                   <Typography variant="body2">

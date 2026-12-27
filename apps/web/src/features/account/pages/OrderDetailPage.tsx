@@ -3,6 +3,7 @@ import { CalendarDays, CreditCard, MapPin, Package, ReceiptText, Truck, WalletCa
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { cuentaApi, type CuentaPedidoDetalle } from "@shared/api/cuenta.api";
 import { toApiError } from "@shared/api/errors";
+import { PagoMercadoPago } from "@web/features/checkout/components/PagoMercadoPago";
 import { formatMoney } from "@web/lib/formatters";
 import styles from "./AccountPages.module.css";
 
@@ -59,6 +60,10 @@ export function OrderDetailPage() {
     <div className={styles.detailGrid}>
       <div className={styles.creditDetailMain}>
         <section className={styles.card}><h2>Productos</h2><div className={styles.productList}>{detalles.map((item) => <div className={styles.product} key={item.id}><img src={item.imagen_principal || "/product-placeholder.svg"} alt={item.producto_nombre} /><div><strong>{item.producto_nombre}</strong><p>{[item.talla_nombre,item.color_nombre].filter(Boolean).join(" · ")}</p>{item.sku && <p>SKU: {item.sku}</p>}<p>{item.cantidad} × {formatMoney(Number(item.precio_unitario))}</p></div><span>{formatMoney(Number(item.importe))}</span></div>)}</div></section>
+
+        {pedido.estado === "PENDIENTE" && pedido.metodo_pago_solicitado === "MERCADO_PAGO" && (
+          <PagoMercadoPago pedidoId={pedido.id} onPagado={() => window.location.reload()} />
+        )}
 
         <section className={styles.card}>
           <div className={styles.sectionTitle}><div><p>Transacciones</p><h2>Pagos del pedido</h2></div><span>{pagosTotal}</span></div>

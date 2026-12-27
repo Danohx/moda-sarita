@@ -66,6 +66,9 @@ export type PedidoDetalleAdmin = {
 
 export type PedidoDireccion = {
   nombre_destinatario: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
+  zona_entrega?: string | null;
   telefono: string | null;
   calle: string | null;
   numero_exterior: string | null;

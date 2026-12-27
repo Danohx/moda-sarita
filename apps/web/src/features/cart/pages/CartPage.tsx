@@ -250,7 +250,7 @@ export function CartPage() {
 
           <p className={styles.shippingNote}>
             La recolección en tienda no tiene costo. Para entrega a domicilio,
-            Moda Sarita confirmará el precio según la zona.
+            verás el precio de tu zona al marcar tu casa en el mapa.
           </p>
 
           <button
