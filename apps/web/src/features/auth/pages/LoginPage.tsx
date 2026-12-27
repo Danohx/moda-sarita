@@ -5,6 +5,7 @@ import { authApi } from "@shared/api/auth.api";
 import { toApiError } from "@shared/api/errors";
 import { useAuth } from "@shared/context/AuthContext";
 import { AuthShell } from "@web/features/auth/components/AuthShell";
+import { safeReturnTo } from "@web/features/auth/utils/returnTo";
 import styles from "./AuthPage.module.css";
 
 export function LoginPage() {
@@ -23,7 +24,7 @@ export function LoginPage() {
   const [magicLoading, setMagicLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  const returnTo = params.get("returnTo") || "/mi-cuenta";
+  const returnTo = safeReturnTo(params.get("returnTo"));
 
   if (isAuthenticated) {
     return <Navigate replace to={returnTo} />;

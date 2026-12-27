@@ -5,6 +5,7 @@ import { authApi } from "@shared/api/auth.api";
 import { toApiError } from "@shared/api/errors";
 import { useAuth } from "@shared/context/AuthContext";
 import { AuthShell } from "@web/features/auth/components/AuthShell";
+import { takeReturnTo } from "@web/features/auth/utils/returnTo";
 import styles from "./AuthPage.module.css";
 
 export function VerifyEmailPage() {
@@ -22,7 +23,7 @@ export function VerifyEmailPage() {
     try {
       await authApi.verifyEmail({ token, contrasena });
       await restoreSession();
-      navigate("/mi-cuenta", { replace: true });
+      navigate(takeReturnTo(), { replace: true });
     } catch (cause) {
       setError(toApiError(cause, "No se pudo confirmar el correo.").message);
     } finally {

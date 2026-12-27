@@ -5,6 +5,7 @@ import { authApi } from "@shared/api/auth.api";
 import { toApiError } from "@shared/api/errors";
 import { useAuth } from "@shared/context/AuthContext";
 import { AuthShell } from "@web/features/auth/components/AuthShell";
+import { rememberReturnTo, safeReturnTo } from "@web/features/auth/utils/returnTo";
 import styles from "./AuthPage.module.css";
 
 const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&.#_-]).{8,}$/;
@@ -18,7 +19,7 @@ export function RegisterPage() {
   const [error, setError] = useState("");
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const [enviadoA, setEnviadoA] = useState("");
-  const returnTo = params.get("returnTo") || "/mi-cuenta";
+  const returnTo = safeReturnTo(params.get("returnTo"));
 
   if (isAuthenticated) return <Navigate replace to={returnTo} />;
 
@@ -49,6 +50,7 @@ export function RegisterPage() {
         contrasena: form.contrasena,
         aceptaTerminos,
       });
+      rememberReturnTo(returnTo);
       setEnviadoA(form.correo.trim());
     } catch (cause) {
       setError(toApiError(cause, "No se pudo crear la cuenta.").message);
