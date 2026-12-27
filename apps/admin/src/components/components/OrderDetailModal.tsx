@@ -57,6 +57,15 @@ function formatFecha(iso: string | null | undefined) {
   }).format(new Date(iso));
 }
 
+// Una fecha sin hora se toma tal cual para no restarle un día.
+function formatDia(fecha: string) {
+  return new Intl.DateTimeFormat("es-MX", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${fecha.slice(0, 10)}T00:00:00`));
+}
+
 // ─── estado helpers ────────────────────────────────────────────────────────────
 
 function getEstadoIcon(estado: string) {
@@ -134,6 +143,12 @@ function formatConceptoPago(concepto: string) {
       return "Abono";
     case "LIQUIDACION_APARTADO":
       return "Liquidación";
+    case "ENGANCHE_CREDITO":
+      return "Enganche de crédito";
+    case "ABONO_CREDITO":
+      return "Abono de crédito";
+    case "LIQUIDACION_CREDITO":
+      return "Liquidación de crédito";
     case "REEMBOLSO":
       return "Reembolso";
     default:
@@ -203,6 +218,7 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   const pedido = detail?.pedido;
   const detalles = detail?.detalles ?? [];
   const pagos = detail?.pagos ?? [];
+  const direccion = detail?.direccion;
 
   const total = toNumber(pedido?.total);
   const pagado = toNumber(pedido?.total_pagado);
@@ -294,6 +310,13 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 <Typography className={styles.clienteNombre}>
                   {pedido.cliente_nombre || "Cliente no asignado"}
                 </Typography>
+                {pedido.cliente_telefono || pedido.cliente_email ? (
+                  <Typography className={styles.clienteMeta}>
+                    {[pedido.cliente_telefono, pedido.cliente_email]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </Typography>
+                ) : null}
                 {pedido.vendedor_nombre && (
                   <Typography className={styles.clienteMeta}>
                     Vendedor: {pedido.vendedor_nombre}
@@ -308,6 +331,18 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     {formatFecha(pedido.fecha_creacion)}
                   </Typography>
                 </Box>
+                {pedido.reserva_vence_at ? (
+                  <Box className={styles.fechaItem}>
+                    <Typography className={styles.fechaLabel}>
+                      Se cancela sin pago
+                    </Typography>
+                    <Typography
+                      className={`${styles.fechaValue} ${styles.fechaWarning}`}
+                    >
+                      {formatFecha(pedido.reserva_vence_at)}
+                    </Typography>
+                  </Box>
+                ) : null}
                 {pedido.fecha_limite_apartado && (
                   <Box className={styles.fechaItem}>
                     <Typography className={styles.fechaLabel}>
@@ -316,12 +351,62 @@ const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <Typography
                       className={`${styles.fechaValue} ${styles.fechaWarning}`}
                     >
-                      {formatFecha(pedido.fecha_limite_apartado)}
+                      {formatDia(pedido.fecha_limite_apartado)}
                     </Typography>
                   </Box>
                 )}
               </Box>
             </Box>
+
+            {pedido.tipo === "WEB" ? (
+              <Box className={styles.section}>
+                <Box className={styles.sectionHeader}>
+                  <LocalShipping className={styles.sectionIcon} />
+                  <Typography className={styles.sectionTitle}>
+                    {pedido.tipo_entrega === "RECOGER"
+                      ? "Recoge en tienda"
+                      : "Envío a domicilio"}
+                  </Typography>
+                </Box>
+                {direccion ? (
+                  <Typography variant="body2">
+                    {[direccion.nombre_destinatario, direccion.telefono]
+                      .filter(Boolean)
+                      .join(", ")}
+                    <br />
+                    {direccion.calle} {direccion.numero_exterior}
+                    {direccion.numero_interior
+                      ? ` int. ${direccion.numero_interior}`
+                      : ""}
+                    {direccion.colonia ? `, col. ${direccion.colonia}` : ""}
+                    <br />
+                    {[
+                      direccion.codigo_postal,
+                      direccion.ciudad,
+                      direccion.estado,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                    {direccion.referencias ? (
+                      <>
+                        <br />
+                        Referencias: {direccion.referencias}
+                      </>
+                    ) : null}
+                  </Typography>
+                ) : pedido.tipo_entrega === "DOMICILIO" ? (
+                  <Typography variant="body2">
+                    El pedido no tiene dirección registrada.
+                  </Typography>
+                ) : null}
+                {pedido.metodo_pago_solicitado ? (
+                  <Typography variant="body2">
+                    Forma de pago elegida:{" "}
+                    {formatMetodoPago(pedido.metodo_pago_solicitado)}
+                  </Typography>
+                ) : null}
+              </Box>
+            ) : null}
 
             {/* ── Resumen financiero ── */}
             <Box className={styles.finanzasSection}>

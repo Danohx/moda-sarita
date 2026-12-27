@@ -30,7 +30,8 @@ export type RegistrarAbonoPayload = {
 };
 
 export type LiquidarApartadoPayload = {
-  metodo: MetodoPago;
+  /** null cuando ya no hay saldo por cobrar. */
+  metodo: MetodoPago | null;
   referencia_externa?: string | null;
 };
 
@@ -60,6 +61,20 @@ export type PedidoDetalleAdmin = {
   pedido: PedidoResumen;
   detalles: PedidoDetalleProducto[];
   pagos: PedidoPago[];
+  direccion?: PedidoDireccion | null;
+};
+
+export type PedidoDireccion = {
+  nombre_destinatario: string | null;
+  telefono: string | null;
+  calle: string | null;
+  numero_exterior: string | null;
+  numero_interior: string | null;
+  colonia: string | null;
+  ciudad: string | null;
+  estado: string | null;
+  codigo_postal: string | null;
+  referencias: string | null;
 };
 
 type PedidoActionResponse = {
@@ -98,6 +113,12 @@ export type PedidoResumen = {
   total_pagado: string | number;
   saldo_pendiente: string | number;
   items_count?: string | number;
+  cliente_telefono?: string | null;
+  cliente_email?: string | null;
+  tipo_entrega?: "RECOGER" | "DOMICILIO" | null;
+  metodo_pago_solicitado?: string | null;
+  /** Cuándo se cancela solo un pedido web sin pagar. */
+  reserva_vence_at?: string | null;
 };
 
 export type PedidoDetalleProducto = {
@@ -146,6 +167,7 @@ export type PedidosFilters = {
 type PedidosResponse = {
   ok: boolean;
   data: PedidoResumen[];
+  total: number;
 };
 
 type PedidoDetalleResponse = {

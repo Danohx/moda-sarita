@@ -4,6 +4,10 @@ import { Loader2, Save } from "lucide-react";
 import styles from "../../../styles/ProductForm.module.css";
 import { productosService } from "../../services/productos.service";
 import { categoriaService } from "../../services/categorias.service";
+import {
+  proveedoresService,
+  type Proveedor,
+} from "../../services/proveedores.service";
 import { useBreadcrumbContext } from "@shared/hooks/useBreadcrumbContext";
 import { useAuth } from "@shared/context/AuthContext";
 import AdminBreadcrumbs from "@admin/components/layout/AdminBreadcrumbs";
@@ -18,7 +22,6 @@ type CategoriaItem = {
 
 type CreateProductoPayload = Parameters<typeof productosService.create>[0];
 type UpdateProductoPayload = Parameters<typeof productosService.update>[1];
-type ProductoResponse = Awaited<ReturnType<typeof productosService.getById>>;
 type VarianteBasePayload = CreateProductoPayload["variante_base"];
 
 type ProductFormState = {
@@ -96,6 +99,10 @@ const ProductForm: React.FC = () => {
     permissions: "inventario.productos.update",
   });
 
+  const canReadSuppliers = canAccess(user, {
+    permissions: "inventario.proveedores.read",
+  });
+
   const canReadCategories = canAccess(user, {
     permissions: "inventario.categorias.read",
   });
@@ -124,6 +131,7 @@ const ProductForm: React.FC = () => {
           ];
 
   const [categories, setCategories] = useState<CategoriaItem[]>([]);
+  const [suppliers, setSuppliers] = useState<Proveedor[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -189,16 +197,20 @@ const ProductForm: React.FC = () => {
         setLoading(true);
         setError(null);
 
-        const [categorias, inventoryParams] = await Promise.all([
+        const [categorias, inventoryParams, proveedores] = await Promise.all([
           canReadCategories
             ? categoriaService.getCategorias()
             : Promise.resolve([]),
           !isEdit && canViewInventorySettings
             ? configuracionService.getInventoryParams()
             : Promise.resolve([]),
+          canReadSuppliers
+            ? proveedoresService.getList(true)
+            : Promise.resolve([]),
         ]);
 
         if (!cancelled) {
+          setSuppliers(proveedores);
           setCategories(
             (categorias ?? []).map((categoria) => ({
               id: categoria.id,
@@ -226,9 +238,9 @@ const ProductForm: React.FC = () => {
         }
 
         if (isEdit && id) {
-          const product = (await productosService.getById(
-            id,
-          )) as ProductoResponse;
+          // El endpoint público no trae proveedor ni productos inactivos.
+          const { producto: product } =
+            await productosService.getDetalleAdmin(id);
 
           if (!cancelled && product) {
             setForm((prev) => ({
@@ -266,6 +278,7 @@ const ProductForm: React.FC = () => {
   }, [
     authLoading,
     canReadCategories,
+    canReadSuppliers,
     canSubmitForm,
     canViewInventorySettings,
     id,
@@ -497,6 +510,32 @@ const ProductForm: React.FC = () => {
                 ))}
               </select>
             </div>
+
+            {canReadSuppliers ? (
+              <div className={styles.field}>
+                <label htmlFor="proveedor_id">Proveedor</label>
+                <select
+                  id="proveedor_id"
+                  value={String(form.proveedor_id ?? "")}
+                  onChange={(e) => handleChange("proveedor_id", e.target.value)}
+                  disabled={saving}
+                >
+                  <option value="">Sin proveedor</option>
+                  {suppliers
+                    .filter(
+                      (supplier) =>
+                        supplier.activo ||
+                        String(supplier.id) === String(form.proveedor_id),
+                    )
+                    .map((supplier) => (
+                      <option key={supplier.id} value={String(supplier.id)}>
+                        {supplier.empresa}
+                        {supplier.activo ? "" : " (inactivo)"}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : null}
 
             <div className={styles.field}>
               <label htmlFor="slug">Slug</label>

@@ -111,7 +111,7 @@ export type VentaPOSPayload = {
   items: VentaItem[];
   descuento?: number;
   costo_envio?: number;
-  cupon_id?: string | number | null;
+  cupon_codigo?: string | null;
   metodo_pago: string;
   referencia_externa?: string | null;
   tipo?: string;
@@ -124,27 +124,63 @@ export type ApartadoPayload = {
   items: VentaItem[];
   fecha_limite_apartado?: string | null;
   anticipo: number;
-  metodo_pago: string;
+  metodo_pago: string | null;
+  referencia_externa?: string | null;
+  notas?: string | null;
   tipo?: string;
 };
 
-export type AbonoPayload = {
+export type ConfiguracionMostrador = {
+  pos: {
+    permitirVentaSinCliente: boolean;
+    permitirDescuentosManuales: boolean;
+    descuentoManualMaximoPercent: number;
+    requerirCorteAbierto: boolean;
+    permitirCambioEfectivo: boolean;
+    imprimirTicketAlFinalizar: boolean;
+    metodoPagoDefault: string;
+  };
+  apartados: {
+    anticipoNoReembolsable: boolean;
+    diasAviso: number;
+    diasLimiteDefault: number;
+    montoMinimoAnticipo: number;
+    porcentajeMinimoAnticipo: number;
+    permitirAbonos: boolean;
+    politica: string;
+    soloClientesAutorizados: boolean;
+    vencerAutomaticamente: boolean;
+  };
+};
+
+export type ValidarCuponPOSPayload = {
+  codigo: string;
+  items: Array<{ variante_id: string; cantidad: number }>;
+  cliente_id?: string | number | null;
+};
+
+export type CuponPOS = {
+  codigo: string;
+  acumulable: boolean;
+  subtotal: number;
+  descuento: number;
+};
+
+export type TipoMovimientoCaja = "ENTRADA" | "RETIRO";
+
+export type MovimientoCajaPayload = {
+  tipo: TipoMovimientoCaja;
   monto: number;
-  metodo_pago: string;
-  referencia_externa?: string | null;
+  motivo: string;
 };
 
-export type LiquidarPayload = {
-  vendedor_id: string | number;
-  metodo_pago: string;
-  referencia_externa?: string | null;
+export type MovimientoCaja = {
+  id: string | number;
+  tipo: TipoMovimientoCaja;
+  monto: number;
+  motivo: string;
+  created_at: string;
 };
-
-export type CancelarPayload = {
-  vendedor_id: string | number;
-  motivo?: string;
-};
-
 
 export type CancelarVentaPOSPayload = {
   motivo: string;
@@ -192,13 +228,6 @@ export type Pedido = {
   cuotas?: unknown[];
   enganche_pago?: unknown | null;
   idempotent_replay?: boolean;
-};
-
-export type AbonoResult = {
-  pedido_id: string | number;
-  pagado: number;
-  total: number;
-  saldo: number;
 };
 
 export type CorteMetodoDesgloseApi = {
@@ -250,6 +279,12 @@ export type CorteCaja = {
   desglose_conceptos?: CorteConceptoDesgloseApi[];
   cobranza_creditos?: CorteCobranzaCreditosApi;
   financiamiento_creditos?: CorteFinanciamientoCreditosApi;
+  movimientos_caja?: {
+    items: MovimientoCaja[];
+    entradas: number;
+    retiros: number;
+    neto: number;
+  };
   totales_metodos?: {
     total_caja?: string | number;
     total_pagos?: string | number;
@@ -272,11 +307,6 @@ export type AbrirCortePayload = {
 export type PedidoResponse = {
   ok: boolean;
   data: Pedido | null;
-};
-
-export type AbonoResponse = {
-  ok: boolean;
-  data: AbonoResult;
 };
 
 export type CorteCajaResponse = {
@@ -321,23 +351,23 @@ export const ventasApi = {
       body: payload,
     }),
 
-  abonarApartado: (id: string | number, payload: AbonoPayload) =>
-    apiFetch<AbonoResponse>(API_ENDPOINTS.ventas.abonos(id), {
-      method: "POST",
-      body: payload,
-    }),
+  getConfiguracion: () =>
+    apiFetch<{ ok: boolean; data: ConfiguracionMostrador }>(
+      API_ENDPOINTS.ventas.configuracion,
+      { method: "GET" },
+    ),
 
-  liquidarApartado: (id: string | number, payload: LiquidarPayload) =>
-    apiFetch<PedidoResponse>(API_ENDPOINTS.ventas.liquidar(id), {
-      method: "POST",
-      body: payload,
-    }),
+  validarCupon: (payload: ValidarCuponPOSPayload) =>
+    apiFetch<{ ok: boolean; data: CuponPOS }>(
+      API_ENDPOINTS.ventas.validarCupon,
+      { method: "POST", body: payload },
+    ),
 
-  cancelarApartado: (id: string | number, payload: CancelarPayload) =>
-    apiFetch<PedidoResponse>(API_ENDPOINTS.ventas.cancelar(id), {
-      method: "POST",
-      body: payload,
-    }),
+  registrarMovimientoCaja: (payload: MovimientoCajaPayload) =>
+    apiFetch<{ ok: boolean; data: MovimientoCaja }>(
+      API_ENDPOINTS.ventas.movimientosCaja,
+      { method: "POST", body: payload },
+    ),
 
   abrirCorte: (payload: AbrirCortePayload) =>
     apiFetch<CorteCajaResponse>(API_ENDPOINTS.ventas.abrirCorte, {

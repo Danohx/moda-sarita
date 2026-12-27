@@ -1,60 +1,85 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import type { MetodoPagoConfig } from "@shared/api/configuracion.api";
+import type { ConfiguracionMostrador } from "@shared/api/ventas.api";
 import { X, Receipt, Calendar, DollarSign, AlertCircle, ChevronRight } from "lucide-react";
 import styles from "../../../styles/ModalApartado.module.css";
 
-interface ResumenItem {
-  nombre: string;
-  variante?: string;
-  cantidad: number;
-  precio: number;
-}
+export type NuevoApartado = {
+  anticipo: number;
+  metodo_pago: string | null;
+  referencia_externa: string | null;
+  fecha_limite_apartado: string;
+  notas: string | null;
+};
 
 interface ModalApartadoProps {
-  isOpen: boolean;
-  items: ResumenItem[];
+  articulos: number;
   total: number;
+  /** La venta tenía cupón o descuento, que no se aplican al apartar. */
+  sinDescuentos: boolean;
   clienteNombre?: string;
-  onApartar: (anticipo: number, diasVigencia: number, notas: string) => void;
+  config: ConfiguracionMostrador["apartados"];
+  metodosPago: MetodoPagoConfig[];
+  procesando: boolean;
+  error: string | null;
+  onApartar: (apartado: NuevoApartado) => void;
   onCerrar: () => void;
 }
 
 const DIAS_OPCIONES = [3, 7, 14, 30];
 const PORCENTAJES_ANTICIPO = [10, 20, 30, 50];
 
+const aCentavos = (valor: number) => Math.round(valor * 100) / 100;
+
 const CURRENCY_FORMATTER = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 const fmt = (v: number) => CURRENCY_FORMATTER.format(v);
 
-export const ModalApartado: React.FC<ModalApartadoProps> = ({
-  isOpen,
-  items,
+export default function ModalApartado({
+  articulos,
   total,
+  sinDescuentos,
   clienteNombre,
+  config,
+  metodosPago,
+  procesando,
+  error,
   onApartar,
   onCerrar,
-}) => {
-  const [diasVigencia, setDiasVigencia] = useState(7);
-  const [porcentaje, setPorcentaje] = useState(20);
-  const [anticipoPersonalizado, setAnticipoPersonalizado] = useState("");
-  const [modoPersonalizado, setModoPersonalizado] = useState(false);
+}: ModalApartadoProps) {
+  const minimo = Math.min(
+    Math.max(
+      config.montoMinimoAnticipo,
+      aCentavos((total * config.porcentajeMinimoAnticipo) / 100),
+    ),
+    total,
+  );
+  const porcentajes = PORCENTAJES_ANTICIPO.filter(
+    (p) => aCentavos((total * p) / 100) >= minimo,
+  );
+  const diasOpciones = [
+    ...new Set([...DIAS_OPCIONES, config.diasLimiteDefault]),
+  ].sort((a, b) => a - b);
+
+  const [diasVigencia, setDiasVigencia] = useState(config.diasLimiteDefault);
+  const [porcentaje, setPorcentaje] = useState(porcentajes[0] ?? 0);
+  const [modoPersonalizado, setModoPersonalizado] = useState(
+    porcentajes.length === 0,
+  );
+  const [anticipoPersonalizado, setAnticipoPersonalizado] = useState(
+    porcentajes.length === 0 ? String(minimo) : "",
+  );
+  const [metodo, setMetodo] = useState(
+    (metodosPago.find((m) => m.codigo === "EFECTIVO") ?? metodosPago[0])
+      ?.codigo ?? "",
+  );
+  const [referencia, setReferencia] = useState("");
   const [notas, setNotas] = useState("");
 
-  // Resetear estado interno cuando se cierra
-  React.useEffect(() => {
-    if (!isOpen) {
-      setDiasVigencia(7);
-      setPorcentaje(20);
-      setAnticipoPersonalizado("");
-      setModoPersonalizado(false);
-      setNotas("");
-    }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
-
-  const anticipo = modoPersonalizado
-    ? parseFloat(anticipoPersonalizado) || 0
-    : total * (porcentaje / 100);
-
+  const anticipo = aCentavos(
+    modoPersonalizado
+      ? Number(anticipoPersonalizado) || 0
+      : (total * porcentaje) / 100,
+  );
   const restante = Math.max(0, total - anticipo);
 
   const fechaVencimiento = new Date();
@@ -65,26 +90,40 @@ export const ModalApartado: React.FC<ModalApartadoProps> = ({
     month: "long",
   });
 
-  const puedeApartar = anticipo > 0 && anticipo <= total;
+  const pideReferencia =
+    anticipo > 0 &&
+    metodosPago.find((m) => m.codigo === metodo)?.requiere_referencia === true;
+  const montoValido = anticipo >= minimo && anticipo <= total;
+  const puedeApartar =
+    montoValido &&
+    !procesando &&
+    (anticipo === 0 || Boolean(metodo)) &&
+    (!pideReferencia || referencia.trim().length > 0);
 
   const handleApartar = () => {
     if (!puedeApartar) return;
-    onApartar(anticipo, diasVigencia, notas);
-    onCerrar();
+    onApartar({
+      anticipo,
+      metodo_pago: anticipo > 0 ? metodo : null,
+      referencia_externa: pideReferencia ? referencia.trim() : null,
+      // en-CA da AAAA-MM-DD en hora local.
+      fecha_limite_apartado: fechaVencimiento.toLocaleDateString("en-CA"),
+      notas: notas.trim() || null,
+    });
   };
 
   return (
-    <div className={styles.overlay} onClick={onCerrar}>
+    <div className={styles.overlay} onClick={procesando ? undefined : onCerrar}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <div className={styles.headerIcon}><Receipt size={20} /></div>
           <div>
             <h2 className={styles.titulo}>Crear apartado</h2>
             <p className={styles.subtitulo}>
-              {clienteNombre ?? "Venta general"} · {items.length} producto{items.length !== 1 ? "s" : ""}
+              {clienteNombre}, {articulos} producto{articulos !== 1 ? "s" : ""}
             </p>
           </div>
-          <button className={styles.cerrarBtn} onClick={onCerrar} type="button">
+          <button className={styles.cerrarBtn} onClick={onCerrar} disabled={procesando} aria-label="Cerrar" type="button">
             <X size={20} />
           </button>
         </div>
@@ -94,11 +133,18 @@ export const ModalApartado: React.FC<ModalApartadoProps> = ({
             <span className={styles.totalLabel}>Total del apartado</span>
             <span className={styles.totalValor}>{fmt(total)}</span>
           </div>
+          {sinDescuentos ? (
+            <p className={styles.politica}>
+              Los cupones y descuentos no se aplican en apartados.
+            </p>
+          ) : null}
 
           <div className={styles.seccion}>
-            <span className={styles.seccionLabel}>Anticipo</span>
+            <span className={styles.seccionLabel}>
+              Anticipo{minimo > 0 ? ` (mínimo ${fmt(minimo)})` : ""}
+            </span>
             <div className={styles.porcentajesGrid}>
-              {PORCENTAJES_ANTICIPO.map((p) => (
+              {porcentajes.map((p) => (
                 <button
                   key={p}
                   type="button"
@@ -130,7 +176,7 @@ export const ModalApartado: React.FC<ModalApartadoProps> = ({
                   value={anticipoPersonalizado}
                   onChange={(e) => setAnticipoPersonalizado(e.target.value)}
                   autoFocus
-                  min={1}
+                  min={minimo}
                   max={total}
                   step="0.01"
                 />
@@ -149,10 +195,38 @@ export const ModalApartado: React.FC<ModalApartadoProps> = ({
             </div>
           </div>
 
+          {anticipo > 0 ? (
+            <div className={styles.seccion}>
+              <span className={styles.seccionLabel}>Forma de pago</span>
+              <div className={styles.diasGrid}>
+                {metodosPago.map((m) => (
+                  <button
+                    key={m.codigo}
+                    type="button"
+                    aria-pressed={metodo === m.codigo}
+                    className={`${styles.diaBtn} ${metodo === m.codigo ? styles.diaActivo : ""}`}
+                    onClick={() => setMetodo(m.codigo)}
+                  >
+                    {m.nombre}
+                  </button>
+                ))}
+              </div>
+              {pideReferencia ? (
+                <input
+                  className={styles.notasInput}
+                  aria-label="Referencia del pago"
+                  placeholder="Folio, autorización o referencia"
+                  value={referencia}
+                  onChange={(e) => setReferencia(e.target.value)}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
           <div className={styles.seccion}>
             <span className={styles.seccionLabel}>Vigencia</span>
             <div className={styles.diasGrid}>
-              {DIAS_OPCIONES.map((d) => (
+              {diasOpciones.map((d) => (
                 <button
                   key={d}
                   type="button"
@@ -177,15 +251,26 @@ export const ModalApartado: React.FC<ModalApartadoProps> = ({
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
               rows={2}
+              maxLength={500}
             />
           </div>
 
-          {modoPersonalizado && anticipoPersonalizado && !puedeApartar && (
-            <div className={styles.warningBanner}>
+          {config.anticipoNoReembolsable && anticipo > 0 ? (
+            <p className={styles.politica}>
+              Avisa al cliente: el anticipo no se devuelve si cancela.
+            </p>
+          ) : null}
+
+          {!montoValido || error ? (
+            <div className={styles.warningBanner} role="alert">
               <AlertCircle size={15} />
-              El anticipo no puede superar el total
+              {montoValido
+                ? error
+                : anticipo > total
+                  ? "El anticipo no puede superar el total."
+                  : `El anticipo mínimo es ${fmt(minimo)}.`}
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className={styles.footer}>
@@ -195,13 +280,13 @@ export const ModalApartado: React.FC<ModalApartadoProps> = ({
             disabled={!puedeApartar}
             type="button"
           >
-            Confirmar apartado · {fmt(anticipo)}
+            {procesando
+              ? "Registrando..."
+              : `Confirmar apartado, ${fmt(anticipo)}`}
             <ChevronRight size={18} />
           </button>
         </div>
       </div>
     </div>
   );
-};
-
-export default ModalApartado;
+}

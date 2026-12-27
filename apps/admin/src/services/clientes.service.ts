@@ -4,9 +4,6 @@ type ClienteFilters = Parameters<typeof clientesApi.getAll>[0];
 type CreateClientePayload = Parameters<typeof clientesApi.create>[0];
 type UpdateClientePayload = Parameters<typeof clientesApi.update>[1];
 type UpdateCreditoPayload = Parameters<typeof clientesApi.updateCredito>[1];
-type CreateAbonoCreditoPayload = Parameters<
-  typeof clientesApi.abonarCredito
->[1];
 type CreateDireccionPayload = Parameters<typeof clientesApi.addDireccion>[1];
 
 export const clientesService = {
@@ -53,11 +50,6 @@ export const clientesService = {
   async getMovimientosCredito(id: string | number) {
     const response = await clientesApi.getMovimientosCredito(id);
     return response.data ?? [];
-  },
-
-  async abonarCredito(id: string | number, payload: CreateAbonoCreditoPayload) {
-    const response = await clientesApi.abonarCredito(id, payload);
-    return response.data;
   },
 
   async addDireccion(id: string | number, payload: CreateDireccionPayload) {

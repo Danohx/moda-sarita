@@ -5,13 +5,12 @@ import {
   type VentaHistorialApi,
   type VentaPagoApi,
   type TicketPdfModo,
+  type MovimientoCajaPayload,
+  type ValidarCuponPOSPayload,
 } from "../../../../shared/api/ventas.api";
 
 type CreateVentaPOS = Parameters<typeof ventasApi.crearVentaPOS>[0];
 type CreateApartado = Parameters<typeof ventasApi.crearApartado>[0];
-type CreateAbono = Parameters<typeof ventasApi.abonarApartado>[1];
-type CreateLiquidar = Parameters<typeof ventasApi.liquidarApartado>[1];
-type CreateCancelar = Parameters<typeof ventasApi.cancelarApartado>[1];
 type CreateCerrarCorte = Parameters<typeof ventasApi.cerrarCorte>[1];
 type CreateAbrirCorte = Parameters<typeof ventasApi.abrirCorte>[0];
 
@@ -104,9 +103,12 @@ const METODO_LABELS: Record<string, string> = {
 
 const CONCEPTO_LABELS: Record<string, string> = {
   PAGO_TOTAL: "Pago total",
-  ANTICIPO: "Anticipo",
-  ABONO: "Abono",
-  LIQUIDACION: "Liquidación",
+  ANTICIPO_APARTADO: "Anticipo de apartado",
+  ABONO_APARTADO: "Abono de apartado",
+  LIQUIDACION_APARTADO: "Liquidación de apartado",
+  ENGANCHE_CREDITO: "Enganche de crédito",
+  ABONO_CREDITO: "Abono de crédito",
+  LIQUIDACION_CREDITO: "Liquidación de crédito",
   REEMBOLSO: "Reembolso",
 };
 
@@ -207,18 +209,18 @@ export const ventasService = {
     return response.data;
   },
 
-  async abonarApartado(id: string | number, payload: CreateAbono) {
-    const response = await ventasApi.abonarApartado(id, payload);
+  async getConfiguracion() {
+    const response = await ventasApi.getConfiguracion();
     return response.data;
   },
 
-  async liquidarApartado(id: string | number, payload: CreateLiquidar) {
-    const response = await ventasApi.liquidarApartado(id, payload);
+  async validarCupon(payload: ValidarCuponPOSPayload) {
+    const response = await ventasApi.validarCupon(payload);
     return response.data;
   },
 
-  async cancelarApartado(id: string | number, payload: CreateCancelar) {
-    const response = await ventasApi.cancelarApartado(id, payload);
+  async registrarMovimientoCaja(payload: MovimientoCajaPayload) {
+    const response = await ventasApi.registrarMovimientoCaja(payload);
     return response.data;
   },
 

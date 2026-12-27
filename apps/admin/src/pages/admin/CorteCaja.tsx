@@ -21,6 +21,7 @@ import styles from "../../../styles/CorteCaja.module.css";
 import { useAuth } from "@shared/context/AuthContext";
 import { canAccess } from "../../utils/permissions";
 import { ventasService } from "@admin/services/ventas.service";
+import MovimientosCaja from "@admin/components/components/MovimientosCaja";
 import AdminBreadcrumbs from "@admin/components/layout/AdminBreadcrumbs";
 import type {
   CorteCaja as CorteData,
@@ -146,6 +147,12 @@ export default function CorteCaja() {
     }
   };
 
+  // Actualiza los totales sin perder lo que ya se capturó en el conteo.
+  const actualizarTotales = async () => {
+    const corte = await ventasService.getCorteActual();
+    if (corte) setCorteActual(corte);
+  };
+
   useEffect(() => {
     void loadCorte();
   }, [corteIdParam, canReadCorte]);
@@ -183,6 +190,10 @@ export default function CorteCaja() {
       fondoInicialActual + totalEfectivo,
   );
 
+  const movimientosCaja = corteActual?.movimientos_caja;
+  const entradasCaja = toNumber(movimientosCaja?.entradas);
+  const retirosCaja = toNumber(movimientosCaja?.retiros);
+
   const totalPagos = toNumber(
     corteActual?.totales_metodos?.total_pagos ??
       corteActual?.resumen?.total_pagos ??
@@ -194,7 +205,9 @@ export default function CorteCaja() {
     ? toNumber(isClosed ? corteActual?.total_real : montoContado)
     : null;
   const diferencia =
-    totalRealNumber === null ? null : totalRealNumber - totalEsperadoVista;
+    totalRealNumber === null
+      ? null
+      : Math.round((totalRealNumber - totalEsperadoVista) * 100) / 100;
 
   const tone: Tone =
     diferencia === null
@@ -461,8 +474,16 @@ export default function CorteCaja() {
                   <strong>{fmt(fondoInicialActual)}</strong>
                 </div>
                 <div className={styles.row}>
-                  <span>Entradas en efectivo</span>
+                  <span>Cobros en efectivo, menos reembolsos</span>
                   <strong>{fmt(totalEfectivo)}</strong>
+                </div>
+                <div className={styles.row}>
+                  <span>Otras entradas</span>
+                  <strong>{fmt(entradasCaja)}</strong>
+                </div>
+                <div className={styles.row}>
+                  <span>Retiros</span>
+                  <strong>{fmt(-retirosCaja)}</strong>
                 </div>
               </div>
 
@@ -494,6 +515,24 @@ export default function CorteCaja() {
                 Credito de tienda no aparece como metodo cobrado porque representa
                 financiamiento, no dinero recibido.
               </div>
+            </section>
+
+            <section className={styles.panel}>
+              <div className={styles.panelHead}>
+                <div>
+                  <h2 className={styles.panelTitle}>Entradas y retiros de caja</h2>
+                </div>
+              </div>
+              <MovimientosCaja
+                movimientos={movimientosCaja?.items ?? []}
+                efectivoEsperado={totalEsperadoVista}
+                puedeRegistrar={
+                  isOpen &&
+                  canCreateCorte &&
+                  String(corteActual?.usuario_id) === String(user?.id)
+                }
+                onRegistrado={actualizarTotales}
+              />
             </section>
 
             <section className={styles.panel}>
@@ -755,8 +794,16 @@ export default function CorteCaja() {
             <strong>{fmt(fondoInicialActual)}</strong>
           </div>
           <div className={styles.printRow}>
-            <span>Entradas en efectivo</span>
+            <span>Cobros en efectivo</span>
             <strong>{fmt(totalEfectivo)}</strong>
+          </div>
+          <div className={styles.printRow}>
+            <span>Otras entradas</span>
+            <strong>{fmt(entradasCaja)}</strong>
+          </div>
+          <div className={styles.printRow}>
+            <span>Retiros</span>
+            <strong>{fmt(-retirosCaja)}</strong>
           </div>
           {metodosCorte.map((metodo) => (
             <div key={metodo.codigo} className={styles.printRow}>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -11,6 +12,8 @@ import {
   Package,
   AlertCircle,
   RefreshCw,
+  CheckCircle2,
+  X,
 } from "lucide-react";
 import styles from "../../../styles/PuntoVenta.module.css";
 import { useAuth } from "@shared/context/AuthContext";
@@ -21,6 +24,8 @@ import { categoriaService } from "@admin/services/categorias.service";
 import { variantesService } from "@admin/services/variantes.service";
 import { clientesService } from "@admin/services/clientes.service";
 import { ventasService } from "@admin/services/ventas.service";
+import { inventarioService } from "@admin/services/inventario.service";
+import type { ConfiguracionMostrador, CuponPOS } from "@shared/api/ventas.api";
 import ModalVariantes from "@admin/components/components/ModalVariantes";
 import ModalCliente, {
   type ClientePOS,
@@ -28,7 +33,9 @@ import ModalCliente, {
 import ModalCheckout, {
   type CreditCheckoutConfig,
 } from "@admin/components/components/ModalCheckout";
-import ModalApartado from "@admin/components/components/ModalApartado";
+import ModalApartado, {
+  type NuevoApartado,
+} from "@admin/components/components/ModalApartado";
 import {
   configuracionService,
   type MetodoPagoConfig,
@@ -113,6 +120,11 @@ const CURRENCY_FORMATTER = new Intl.NumberFormat("es-MX", {
   currency: "MXN",
 });
 const formatMoneda = (valor: number) => CURRENCY_FORMATTER.format(valor);
+const aCentavos = (valor: number) => Math.round(valor * 100) / 100;
+const mensajeDe = (err: unknown, respaldo: string) =>
+  err instanceof Error && err.message ? err.message : respaldo;
+
+type Aviso = { texto: string; ticketId?: string | number };
 
 export const POS: React.FC = () => {
   const { user } = useAuth();
@@ -179,8 +191,17 @@ export const POS: React.FC = () => {
   const [metodosPagoPOS, setMetodosPagoPOS] = useState<MetodoPagoConfig[]>([]);
   const [metodoPago, setMetodoPago] = useState("");
   const [referenciaExterna, setReferenciaExterna] = useState("");
-  const [montoRecibido, setMontoRecibido] = useState(0);
-  const [estadoCaja, setEstadoCaja] = useState(false);
+  // null: el cliente paga exacto.
+  const [montoRecibido, setMontoRecibido] = useState<number | null>(null);
+  // null: todavía se está consultando.
+  const [estadoCaja, setEstadoCaja] = useState<boolean | null>(null);
+  const [config, setConfig] = useState<ConfiguracionMostrador | null>(null);
+  const [descuentoCapturado, setDescuentoCapturado] = useState(0);
+  const [cupon, setCupon] = useState<(CuponPOS & { firma: string }) | null>(
+    null,
+  );
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [buscandoCodigo, setBuscandoCodigo] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState("");
 
   const productosFiltrados = useMemo(() => {
@@ -377,7 +398,10 @@ export const POS: React.FC = () => {
         const variantes = Array.isArray(response) ? response : [];
         const variantesActivas = variantes.filter((v) => v.activo !== false);
 
-        if (variantesActivas.length === 0) return;
+        if (variantesActivas.length === 0) {
+          setError(`${producto.nombre} no tiene variantes activas.`);
+          return;
+        }
 
         setVariantesActuales(variantesActivas as VarianteItem[]);
         setProductoModal(
@@ -393,6 +417,88 @@ export const POS: React.FC = () => {
     },
     [canCreateSales, canReadProducts, mapVariantesToModal],
   );
+
+  const agregarAlCarrito = useCallback((nuevo: CarritoItem) => {
+    setAviso(null);
+    setCarrito((prev) => {
+      const existente = prev.find((item) => item.id === nuevo.id);
+      if (!existente) {
+        return [
+          ...prev,
+          { ...nuevo, cantidad: Math.min(nuevo.cantidad, nuevo.stock) },
+        ];
+      }
+      return prev.map((item) =>
+        item.id === nuevo.id
+          ? {
+              ...item,
+              stock: nuevo.stock,
+              cantidad: Math.min(item.cantidad + nuevo.cantidad, nuevo.stock),
+            }
+          : item,
+      );
+    });
+  }, []);
+
+  // El lector de código de barras escribe el código y manda Enter.
+  const handleBuscarCodigo = async () => {
+    const codigo = busqueda.trim();
+    if (!codigo || buscandoCodigo || !canCreateSales) return;
+
+    try {
+      setBuscandoCodigo(true);
+      setError(null);
+
+      const { items } = await inventarioService.getExistencias({ q: codigo });
+      const variante = items.find((item) =>
+        [item.codigo_barras, item.sku].some(
+          (valor) => valor?.toLowerCase() === codigo.toLowerCase(),
+        ),
+      );
+
+      if (!variante) {
+        if (productosFiltrados.length === 1) {
+          await handleOpenVariantes(productosFiltrados[0]);
+        } else if (productosFiltrados.length === 0) {
+          setError(`No hay ningún producto con el código ${codigo}.`);
+        }
+        return;
+      }
+
+      const stock = Number(variante.stock_disponible ?? 0);
+      if (variante.activo === false || stock <= 0) {
+        setError(`${variante.producto_nombre} no tiene stock disponible.`);
+        return;
+      }
+
+      const id = String(variante.variante_id);
+      const enCarrito = carrito.find((item) => item.id === id)?.cantidad ?? 0;
+      if (enCarrito >= stock) {
+        setError(
+          `Ya agregaste las ${stock} piezas disponibles de ${variante.producto_nombre}.`,
+        );
+        return;
+      }
+
+      agregarAlCarrito({
+        id,
+        productoId: String(variante.producto_id),
+        nombre: variante.producto_nombre,
+        precio: Number(variante.precio_venta ?? 0),
+        cantidad: 1,
+        stock,
+        variante:
+          [variante.talla_nombre, variante.color_nombre]
+            .filter(Boolean)
+            .join(" / ") || "Variante base",
+      });
+      setBusqueda("");
+    } catch (err) {
+      setError(mensajeDe(err, "No se pudo buscar el código."));
+    } finally {
+      setBuscandoCodigo(false);
+    }
+  };
 
   const handleAgregarVariante = useCallback(
     (
@@ -440,40 +546,21 @@ export const POS: React.FC = () => {
         variante.precio_venta ?? productoModal?.precio ?? 0,
       );
 
-      setCarrito((prev) => {
-        const existente = prev.find((item) => item.id === variante.id);
-        if (existente) {
-          return prev.map((item) =>
-            item.id === variante.id
-              ? {
-                  ...item,
-                  cantidad: Math.min(
-                    existente.cantidad + cantidad,
-                    stockDisponible,
-                  ),
-                }
-              : item,
-          );
-        }
-        return [
-          ...prev,
-          {
-            id: String(variante.id),
-            productoId,
-            nombre: productoModal?.nombre ?? "Producto",
-            precio: precioFinal,
-            cantidad: Math.min(cantidad, stockDisponible),
-            stock: stockDisponible,
-            variante: varianteNombre || "Variante base",
-          },
-        ];
+      agregarAlCarrito({
+        id: String(variante.id),
+        productoId,
+        nombre: productoModal?.nombre ?? "Producto",
+        precio: precioFinal,
+        cantidad,
+        stock: stockDisponible,
+        variante: varianteNombre || "Variante base",
       });
 
       setModalVariantesAbierto(false);
       setProductoModal(null);
       setVariantesActuales([]);
     },
-    [canCreateSales, productoModal, variantesActuales],
+    [agregarAlCarrito, canCreateSales, productoModal, variantesActuales],
   );
 
   const loadClientes = useCallback(async () => {
@@ -514,7 +601,7 @@ export const POS: React.FC = () => {
       setCliente(nuevoCliente as ClientePOS);
       setModalClienteAbierto(false);
     } catch (error) {
-      setError(`No se pudo crear el cliente. Intente nuevamente. ${error}`);
+      setError(mensajeDe(error, "No se pudo crear el cliente."));
     } finally {
       setCargandoCliente(false);
     }
@@ -592,7 +679,8 @@ export const POS: React.FC = () => {
             precio_unitario: Number(item.precio),
           };
         }),
-        descuento: 0,
+        descuento: descuentoManual,
+        cupon_codigo: cuponVigente?.codigo ?? null,
         costo_envio: 0,
         credito:
           esMetodoCredito && creditoConfig
@@ -613,105 +701,62 @@ export const POS: React.FC = () => {
       setCarrito([]);
       setCliente(null);
       setReferenciaExterna("");
-      setMontoRecibido(0);
+      setMontoRecibido(null);
+      setDescuentoCapturado(0);
+      setCupon(null);
       setIdempotencyKey("");
       setModalCheckoutAbierto(false);
 
-      if (venta?.credito?.id) {
-        alert(
-          `Venta a crédito registrada. Saldo financiado: ${formatMoneda(
-            Number(venta.credito.saldo_pendiente || 0),
-          )}.`,
-        );
-      } else if (permiteCambio && cambio > 0) {
-        alert(`¡Venta registrada con éxito! Cambio: ${formatMoneda(cambio)}`);
-      }
+      const folio = venta?.folio ? ` ${venta.folio}` : "";
+      setAviso({
+        texto: venta?.credito?.id
+          ? `Venta a crédito${folio} registrada. Saldo financiado: ${formatMoneda(
+              Number(venta.credito.saldo_pendiente || 0),
+            )}.`
+          : cambio > 0
+            ? `Venta${folio} registrada. Cambio: ${formatMoneda(cambio)}.`
+            : `Venta${folio} registrada.`,
+        ticketId: venta?.id,
+      });
 
-      loadProducts(true);
+      void loadProducts(true);
 
-      if (venta?.id) {
-        await ventasService.abrirTicketPdf(venta.id, "generacion");
+      if (venta?.id && config?.pos.imprimirTicketAlFinalizar) {
+        await handleVerTicket(venta.id);
       }
     } catch (err) {
       console.error("Error al procesar venta:", err);
-
-      let backendMessage = "Ocurrió un error al procesar la venta.";
-
-      if (typeof err === "object" && err !== null) {
-        const e = err as {
-          response?: { data?: { msg?: string; message?: string } };
-          message?: string;
-        };
-
-        backendMessage =
-          e.response?.data?.msg ||
-          e.response?.data?.message ||
-          e.message ||
-          backendMessage;
-      }
-
-      setError(backendMessage);
+      setError(mensajeDe(err, "Ocurrió un error al procesar la venta."));
     } finally {
       setProcesandoPago(false);
     }
   };
 
-  const handleCrearApartado = async (
-    anticipo: number,
-    diasVigencia: number,
-  ) => {
+  const handleCrearApartado = async (apartado: NuevoApartado) => {
     try {
       setProcesandoApartado(true);
       setError(null);
 
-      const fechaLimite = new Date();
-      fechaLimite.setDate(fechaLimite.getDate() + diasVigencia);
-
-      const payload: Parameters<typeof ventasService.crearApartado>[0] = {
+      const creado = await ventasService.crearApartado({
         cliente_id: cliente ? cliente.id : null,
         vendedor_id: 1,
-        anticipo,
-        metodo_pago: anticipo > 0 ? "EFECTIVO" : "PENDIENTE",
-        fecha_limite_apartado: fechaLimite.toISOString(),
         tipo: "APARTADO",
-        items: carrito.map((item) => {
-          const cant = Number(item.cantidad);
-          if (!item.id || typeof item.id !== "string")
-            throw new Error(
-              `El producto ${item.nombre} no tiene un ID de variante válido.`,
-            );
-          if (isNaN(cant) || cant <= 0)
-            throw new Error(
-              `La cantidad para ${item.nombre} debe ser mayor a 0.`,
-            );
-          return {
-            variante_id: String(item.id),
-            cantidad: cant,
-            precio_unitario: Number(item.precio),
-          };
-        }),
-      };
+        ...apartado,
+        items: carrito.map((item) => ({
+          variante_id: item.id,
+          cantidad: item.cantidad,
+          precio_unitario: item.precio,
+        })),
+      });
 
-      await ventasService.crearApartado(payload);
       setCarrito([]);
       setCliente(null);
+      setCupon(null);
       setModalApartadoAbierto(false);
-      alert("¡Apartado registrado con éxito!");
-      loadProducts(true);
+      setAviso({ texto: "Apartado registrado.", ticketId: creado?.id });
+      void loadProducts(true);
     } catch (err) {
-      let backendMessage = "Ocurrió un error al crear el apartado.";
-      if (typeof err === "object" && err !== null) {
-        const e = err as {
-          response?: { data?: { msg?: string; message?: string } };
-          message?: string;
-        };
-        backendMessage =
-          e.response?.data?.msg ||
-          e.response?.data?.message ||
-          e.message ||
-          backendMessage;
-      }
-      setError(backendMessage);
+      setError(mensajeDe(err, "Ocurrió un error al crear el apartado."));
     } finally {
       setProcesandoApartado(false);
     }
@@ -725,7 +770,22 @@ export const POS: React.FC = () => {
   // Los precios del catálogo ya son precios finales con IVA incluido.
   // Volver a sumar 16% aquí provocaba que el total del frontend no coincidiera
   // con el total transaccional calculado por la API.
-  const total = subtotal;
+  const firmaVenta = `${cliente?.id ?? ""}|${carrito
+    .map((item) => `${item.id}:${item.cantidad}`)
+    .join(",")}`;
+  // Un cupón solo vale para el carrito y el cliente con los que se validó.
+  const cuponVigente = cupon?.firma === firmaVenta ? cupon : null;
+  const descuentoMaximo = config?.pos.permitirDescuentosManuales
+    ? aCentavos((subtotal * config.pos.descuentoManualMaximoPercent) / 100)
+    : 0;
+  const descuentoManual =
+    cuponVigente && !cuponVigente.acumulable
+      ? 0
+      : Math.min(descuentoCapturado, descuentoMaximo);
+  const total = Math.max(
+    aCentavos(subtotal - descuentoManual - (cuponVigente?.descuento ?? 0)),
+    0,
+  );
   const iva = total > 0 ? total - total / 1.16 : 0;
 
   const cambiarCantidad = useCallback((id: string, delta: number) => {
@@ -771,7 +831,10 @@ export const POS: React.FC = () => {
     metodoPagoSeleccionado?.requiere_referencia,
   );
 
-  const permiteCambio = Boolean(metodoPagoSeleccionado?.permite_cambio);
+  const permiteCambio = Boolean(
+    metodoPagoSeleccionado?.permite_cambio &&
+      (config?.pos.permitirCambioEfectivo ?? true),
+  );
 
   const esMetodoCredito = Boolean(metodoPagoSeleccionado?.es_credito);
   const creditoSinCliente = esMetodoCredito && !cliente;
@@ -779,13 +842,13 @@ export const POS: React.FC = () => {
   const cambio = useMemo(() => {
     if (!permiteCambio) return 0;
 
-    return Math.max(Number(montoRecibido || 0) - total, 0);
+    return Math.max(aCentavos((montoRecibido ?? total) - total), 0);
   }, [permiteCambio, montoRecibido, total]);
 
   const pagoEfectivoInsuficiente =
-    permiteCambio && Number(montoRecibido || 0) < total;
+    permiteCambio && montoRecibido !== null && montoRecibido < total;
 
-  const loadMetodosPagoPOS = useCallback(async () => {
+  const loadMetodosPagoPOS = useCallback(async (preferido: string) => {
     try {
       const metodos = await configuracionService.getMetodosPagoPOS();
 
@@ -793,7 +856,9 @@ export const POS: React.FC = () => {
 
       setMetodoPago((prev) => {
         if (prev && metodos.some((m) => m.codigo === prev)) return prev;
-        return metodos[0]?.codigo ?? "";
+        return (
+          metodos.find((m) => m.codigo === preferido) ?? metodos[0]
+        )?.codigo ?? "";
       });
     } catch (err) {
       console.error("Error cargando métodos de pago POS:", err);
@@ -814,28 +879,58 @@ export const POS: React.FC = () => {
     }
 
     setReferenciaExterna("");
-    setMontoRecibido(total);
+    setMontoRecibido(null);
+    setError(null);
+    setAviso(null);
     setIdempotencyKey(
       globalThis.crypto?.randomUUID?.() ??
         `pos-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     );
     setModalCheckoutAbierto(true);
-  }, [canCreatePayments, canCreateSales, carrito.length, total]);
+  }, [canCreatePayments, canCreateSales, carrito.length]);
+
+  const handleAplicarCupon = async (codigo: string) => {
+    const validado = await ventasService.validarCupon({
+      codigo,
+      cliente_id: cliente?.id ?? null,
+      items: carrito.map((item) => ({
+        variante_id: item.id,
+        cantidad: item.cantidad,
+      })),
+    });
+    setCupon({ ...validado, firma: firmaVenta });
+  };
+
+  const handleVerTicket = async (ticketId: string | number) => {
+    try {
+      await ventasService.abrirTicketPdf(ticketId, "generacion");
+    } catch (err) {
+      setError(mensajeDe(err, "No se pudo abrir el ticket."));
+    }
+  };
 
   useEffect(() => {
     const init = async () => {
-      if (!canReadCashCut) {
-        setEstadoCaja(true);
-        return;
-      }
+      try {
+        const ajustes = await ventasService.getConfiguracion();
+        setConfig(ajustes);
+        await loadMetodosPagoPOS(ajustes.pos.metodoPagoDefault);
 
-      const corte = await ventasService.getCorteActual();
-      setEstadoCaja(Boolean(corte));
+        if (!canReadCashCut || !ajustes.pos.requerirCorteAbierto) {
+          setEstadoCaja(true);
+          return;
+        }
+        setEstadoCaja(Boolean(await ventasService.getCorteActual()));
+      } catch (err) {
+        // La API vuelve a validar el turno al cobrar.
+        setEstadoCaja(true);
+        setError(
+          mensajeDe(err, "No se pudo consultar la configuración de caja."),
+        );
+      }
     };
     loadProducts();
     loadClientes();
-    loadMetodosPagoPOS();
-
     init();
   }, [canReadCashCut, loadProducts, loadClientes, loadMetodosPagoPOS]);
 
@@ -875,19 +970,53 @@ export const POS: React.FC = () => {
         </div>
       </div>
 
-      {estadoCaja ? (
+      {error ? (
+        <div className={styles.errorMessage} role="alert">
+          {error}
+        </div>
+      ) : null}
+
+      {aviso ? (
+        <div className={styles.aviso} role="status">
+          <CheckCircle2 size={18} aria-hidden="true" />
+          <span>{aviso.texto}</span>
+          {aviso.ticketId ? (
+            <button
+              type="button"
+              onClick={() => void handleVerTicket(aviso.ticketId!)}
+            >
+              Ver ticket
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label="Cerrar aviso"
+            onClick={() => setAviso(null)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      ) : null}
+
+      {estadoCaja === null ? (
+        <div className={styles.emptyState}>
+          <p className={styles.emptyTitle}>Consultando la caja...</p>
+        </div>
+      ) : estadoCaja ? (
         <div className={styles.mainGrid}>
           <div className={styles.productosPanel}>
-            {error && (
-              <div style={{ color: "red", marginBottom: "10px" }}>{error}</div>
-            )}
             <div className={styles.searchBox}>
               <Search size={20} />
               <input
                 type="text"
-                placeholder="Buscar por nombre, SKU o categoría..."
+                aria-label="Buscar producto o escanear código"
+                placeholder="Busca por nombre o escanea el código de barras"
+                autoFocus
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleBuscarCodigo();
+                }}
                 className={styles.searchInput}
               />
             </div>
@@ -983,147 +1112,50 @@ export const POS: React.FC = () => {
 
           <div className={styles.carritoPanel}>
             <div className={styles.clienteCard}>
-              <div
-                className={styles.clienteHeader}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "10px",
-                }}
-              >
-                <div
-                  style={{ display: "flex", alignItems: "center", gap: "8px" }}
-                >
-                  <User size={20} />
-                  <span
-                    className={styles.clienteLabel}
-                    style={{ fontWeight: "bold" }}
+              <div className={styles.clienteHeader}>
+                <User size={20} aria-hidden="true" />
+                <span className={styles.clienteLabel}>Cliente</span>
+                {cliente ? (
+                  <button
+                    type="button"
+                    className={styles.clienteQuitar}
+                    onClick={() => setCliente(null)}
                   >
-                    Cliente
-                  </span>
-                </div>
-
-                {cliente && (
-                  <div style={{ display: "flex", gap: "10px" }}>
-                    <button
-                      onClick={() => setModalClienteAbierto(true)}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "#3b82f6",
-                        cursor: "pointer",
-                        fontSize: "13px",
-                      }}
-                    >
-                      Cambiar
-                    </button>
-                    <button
-                      onClick={() => setCliente(null)}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "#ef4444",
-                        cursor: "pointer",
-                        fontSize: "13px",
-                      }}
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                )}
+                    Quitar
+                  </button>
+                ) : null}
               </div>
 
               <button
                 className={styles.clienteBtn}
                 type="button"
-                onClick={() => !cliente && setModalClienteAbierto(true)}
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "6px",
-                  cursor: "pointer",
-                }}
+                title={cliente ? "Cambiar cliente" : undefined}
+                onClick={() => setModalClienteAbierto(true)}
               >
                 {cliente ? (
-                  <div className={styles.clienteInfoFull}>
-                    <span
-                      className={styles.clienteNombre}
-                      style={{
-                        display: "block",
-                        fontWeight: "bold",
-                        fontSize: "15px",
-                      }}
-                    >
+                  <span className={styles.clienteInfo}>
+                    <span className={styles.clienteNombre}>
                       {`${cliente.nombres} ${cliente.apellido_paterno} ${cliente.apellido_materno || ""}`.trim()}
                     </span>
-                    {cliente.telefono && (
-                      <span
-                        className={styles.clienteTel}
-                        style={{
-                          display: "block",
-                          fontSize: "13px",
-                          color: "#64748b",
-                          marginTop: "4px",
-                        }}
-                      >
+                    {cliente.telefono ? (
+                      <span className={styles.clienteTel}>
                         Tel: {cliente.telefono}
                       </span>
-                    )}
-                    {cliente.tiene_credito && (
-                      <div
-                        style={{
-                          marginTop: "8px",
-                          padding: "8px",
-                          backgroundColor: "#eff6ff",
-                          borderRadius: "4px",
-                          fontSize: "13px",
-                          border: "1px solid #bfdbfe",
-                        }}
-                      >
-                        <strong style={{ color: "#1d4ed8" }}>
-                          Cliente con Crédito
-                        </strong>
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            marginTop: "4px",
-                          }}
-                        >
-                          <span>
-                            Límite: {formatMoneda(cliente.limite_credito || 0)}
-                          </span>
-                          <span
-                            style={{
-                              color:
-                                (cliente.saldo_deudor ?? 0) > 0
-                                  ? "#b91c1c"
-                                  : "#15803d",
-                              fontWeight: "500",
-                            }}
-                          >
-                            Deuda: {formatMoneda(cliente.saldo_deudor || 0)}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                    ) : null}
+                    {cliente.tiene_credito ? (
+                      <span className={styles.clienteCredito}>
+                        <span>
+                          Límite: {formatMoneda(cliente.limite_credito || 0)}
+                        </span>
+                        <span>
+                          Deuda: {formatMoneda(cliente.saldo_deudor || 0)}
+                        </span>
+                      </span>
+                    ) : null}
+                  </span>
                 ) : (
-                  <span
-                    className={styles.clientePlaceholder}
-                    style={{
-                      color: "#64748b",
-                      display: "flex",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      height: "40px",
-                    }}
-                  >
-                    + Seleccionar o Crear Cliente
+                  <span className={styles.clientePlaceholder}>
+                    Seleccionar o crear cliente
                   </span>
                 )}
               </button>
@@ -1215,8 +1247,14 @@ export const POS: React.FC = () => {
                       <span>Subtotal:</span>
                       <span>{formatMoneda(subtotal)}</span>
                     </div>
+                    {total < subtotal ? (
+                      <div className={styles.resumenRow}>
+                        <span>Descuento:</span>
+                        <span>{formatMoneda(total - subtotal)}</span>
+                      </div>
+                    ) : null}
                     <div className={styles.resumenRow}>
-                      <span>IVA (16%):</span>
+                      <span>IVA incluido (16%):</span>
                       <span>{formatMoneda(iva)}</span>
                     </div>
                     <div className={styles.resumenTotal}>
@@ -1253,15 +1291,15 @@ export const POS: React.FC = () => {
                   type="button"
                   onClick={() => {
                     if (!cliente) {
-                      alert(
-                        "Debes seleccionar un cliente para poder crear un apartado!",
-                      );
+                      setError("Selecciona un cliente para crear el apartado.");
                       return;
                     }
                     if (!canCreateSales) {
                       setError("No tienes permiso para crear apartados.");
                       return;
                     }
+                    setError(null);
+                    setAviso(null);
                     setModalApartadoAbierto(true);
                   }}
                 >
@@ -1285,7 +1323,7 @@ export const POS: React.FC = () => {
               pueden registrar ventas ni apartados.
             </p>
             <p className={styles.cajaCerradaHint}>
-              Ve a <strong>Corte de caja</strong> para iniciar turno
+              <Link to="/corte">Ir a corte de caja</Link>
             </p>
           </div>
         </div>
@@ -1322,6 +1360,16 @@ export const POS: React.FC = () => {
         items={itemsResumen}
         subtotal={subtotal}
         iva={iva}
+        error={error}
+        descuentos={{
+          manual: descuentoManual,
+          maximo: descuentoMaximo,
+          maximoPercent: config?.pos.descuentoManualMaximoPercent ?? 0,
+          onManualChange: setDescuentoCapturado,
+          cupon: cuponVigente,
+          onAplicarCupon: handleAplicarCupon,
+          onQuitarCupon: () => setCupon(null),
+        }}
         total={total}
         cliente={cliente}
         procesando={procesandoPago}
@@ -1332,7 +1380,7 @@ export const POS: React.FC = () => {
         onMetodoPagoChange={(codigo) => {
           setMetodoPago(codigo);
           setReferenciaExterna("");
-          setMontoRecibido(total);
+          setMontoRecibido(null);
         }}
         referenciaExterna={referenciaExterna}
         onReferenciaExternaChange={setReferenciaExterna}
@@ -1347,14 +1395,20 @@ export const POS: React.FC = () => {
         canAuthorizeCredit={canCreateCredit}
       />
 
-      <ModalApartado
-        isOpen={modalApartadoAbierto}
-        items={itemsResumen}
-        total={total}
-        clienteNombre={clienteNombreCheckout}
-        onApartar={handleCrearApartado}
-        onCerrar={() => setModalApartadoAbierto(false)}
-      />
+      {modalApartadoAbierto && config ? (
+        <ModalApartado
+          articulos={carrito.length}
+          total={subtotal}
+          sinDescuentos={total < subtotal}
+          clienteNombre={clienteNombreCheckout}
+          config={config.apartados}
+          metodosPago={metodosPagoPOS.filter((m) => !m.es_credito)}
+          procesando={procesandoApartado}
+          error={error}
+          onApartar={(apartado) => void handleCrearApartado(apartado)}
+          onCerrar={() => setModalApartadoAbierto(false)}
+        />
+      ) : null}
     </div>
   );
 };

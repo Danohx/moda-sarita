@@ -31,6 +31,7 @@ const ProductDetailAdmin = lazy(() => import("../pages/admin/ProductDetailAdmin"
 const ProductVariantsManager = lazy(() => import("../pages/admin/ProductVariantsManager"));
 const ProductImagesManager = lazy(() => import("../pages/admin/ProductImagesManager"));
 const ProductCatalogs = lazy(() => import("../pages/admin/ProductCategorias"));
+const ProveedoresManager = lazy(() => import("../pages/admin/ProveedoresManager"));
 const InventoryMovements = lazy(() => import("../pages/admin/InventoryMovements"));
 const CustomerCreditPanel = lazy(() => import("@admin/pages/admin/CustomCreditPanel"));
 const CreditDetail = lazy(() => import("../pages/admin/CreditDetail"));
@@ -52,6 +53,7 @@ const PERMS = {
     "ventas.pedidos.read",
     "ventas.pedidos.update",
     "ventas.pedidos.cancel",
+    "ventas.apartados.read",
   ],
 
   productosRead: ["inventario.productos.read"],
@@ -74,6 +76,8 @@ const PERMS = {
     "inventario.movimientos.read",
     "inventario.movimientos.create",
   ],
+
+  proveedores: ["inventario.proveedores.read"],
 
   clientes: [
     "clientes.clientes.read",
@@ -235,6 +239,12 @@ export const AppRouter = () => {
                   path="inventory/variants/:id/movements"
                   element={<InventoryMovements />}
                 />
+              </Route>
+
+              <Route
+                element={<PermissionRoute permissions={PERMS.proveedores} />}
+              >
+                <Route path="suppliers" element={<ProveedoresManager />} />
               </Route>
 
               <Route element={<PermissionRoute permissions={PERMS.contenido} />}>
