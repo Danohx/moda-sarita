@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle, Lock, Mail, UserRound } from "lucide-react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { authApi } from "@shared/api/auth.api";
 import { toApiError } from "@shared/api/errors";
 import { useAuth } from "@shared/context/AuthContext";
@@ -10,13 +10,14 @@ import styles from "./AuthPage.module.css";
 const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&.#_-]).{8,}$/;
 
 export function RegisterPage() {
-  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { isAuthenticated, restoreSession, setUser } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [form, setForm] = useState({ nombre: "", apellidoPaterno: "", apellidoMaterno: "", correo: "", contrasena: "", confirmar: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [enviadoA, setEnviadoA] = useState("");
   const returnTo = params.get("returnTo") || "/mi-cuenta";
 
   if (isAuthenticated) return <Navigate replace to={returnTo} />;
@@ -46,21 +47,23 @@ export function RegisterPage() {
         apellidoMaterno: form.apellidoMaterno.trim() || undefined,
         correo: form.correo.trim(),
         contrasena: form.contrasena,
+        aceptaTerminos,
       });
-      const login = await authApi.login({ correo: form.correo, contrasena: form.contrasena });
-      if (login.requires2FA) {
-        navigate(`/login?returnTo=${encodeURIComponent(returnTo)}`, { replace: true });
-        return;
-      }
-      const email = login.user?.correo || form.correo;
-      setUser({ correo: email, email, rol: "CLIENTE_WEB" });
-      await restoreSession();
-      navigate(returnTo, { replace: true });
+      setEnviadoA(form.correo.trim());
     } catch (cause) {
       setError(toApiError(cause, "No se pudo crear la cuenta.").message);
     } finally {
       setLoading(false);
     }
+  }
+
+  if (enviadoA) {
+    return (
+      <AuthShell eyebrow="Último paso" title="Confirma tu correo" description={`Enviamos un enlace a ${enviadoA}. Ábrelo y escribe tu contraseña para activar la cuenta.`}>
+        <div className={`${styles.feedback} ${styles.success}`} role="status">El enlace caduca en 24 horas. Si no lo ves, revisa la carpeta de correo no deseado.</div>
+        <p className={styles.footerLink}>¿No llegó o escribiste mal el correo? <button className={styles.linkButton} type="button" onClick={() => setEnviadoA("")}>Volver al registro</button></p>
+      </AuthShell>
+    );
   }
 
   return (
@@ -99,6 +102,10 @@ export function RegisterPage() {
           </div>
         </div>
         <p className={styles.passwordHelp}>Mínimo 8 caracteres con mayúscula, minúscula, número y símbolo.</p>
+        <label className={styles.checkRow}>
+          <input type="checkbox" checked={aceptaTerminos} onChange={(event) => setAceptaTerminos(event.target.checked)} required />
+          <span>Acepto el <Link to="/privacidad" target="_blank">aviso de privacidad</Link> y la <Link to="/politica-de-cambios" target="_blank">política de cambios</Link>.</span>
+        </label>
         {error && <div className={`${styles.feedback} ${styles.error}`} role="alert">{error}</div>}
         <button className={styles.submit} type="submit" disabled={loading}>{loading && <LoaderCircle size={18} className="spin" />}Crear cuenta</button>
       </form>

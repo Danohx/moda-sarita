@@ -34,7 +34,6 @@ const ProductCatalogs = lazy(() => import("../pages/admin/ProductCategorias"));
 const InventoryMovements = lazy(() => import("../pages/admin/InventoryMovements"));
 const CustomerCreditPanel = lazy(() => import("@admin/pages/admin/CustomCreditPanel"));
 const CreditDetail = lazy(() => import("../pages/admin/CreditDetail"));
-const AdminUsers = lazy(() => import("../pages/admin/AdminUsers"));
 
 
 
@@ -85,13 +84,6 @@ const PERMS = {
   creditoClientes: ["clientes.clientes.credito.manage"],
 
   creditos: ["credito.view"],
-
-  usuarios: [
-    "seguridad.usuarios.read",
-    "seguridad.usuarios.manage",
-    "seguridad.empleados.view",
-    "seguridad.empleados.manage",
-  ],
 
   ajustes: [
     "seguridad.empleados.view",
@@ -180,10 +172,6 @@ export const AppRouter = () => {
 
               <Route element={<PermissionRoute permissions={PERMS.pedidos} />}>
                 <Route path="orders" element={<OrdersManager />} />
-              </Route>
-
-              <Route element={<PermissionRoute permissions={PERMS.usuarios} />}>
-                <Route path="users" element={<AdminUsers />} />
               </Route>
 
               <Route element={<PermissionRoute permissions={PERMS.ajustes} />}>

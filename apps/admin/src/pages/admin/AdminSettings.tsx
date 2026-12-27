@@ -1,6 +1,7 @@
 import { useAuth } from "@shared/context/AuthContext";
 import { canAccess, getCurrentUserId } from "../../utils/permissions";
 import { QRCodeSVG } from "qrcode.react";
+import { Disable2FADialog } from "../../components/security/Disable2FADialog";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Box,
@@ -342,6 +343,7 @@ export default function AdminSettings() {
   const [twoFaCode, setTwoFaCode] = useState("");
   const [settingUp2FA, setSettingUp2FA] = useState(false);
   const [enabling2FA, setEnabling2FA] = useState(false);
+  const [disable2FAOpen, setDisable2FAOpen] = useState(false);
 
   const canViewCheckoutSettings = canAccess(user, {
     permissions: SETTINGS_PERMISSIONS.settingsView,
@@ -2236,7 +2238,15 @@ export default function AdminSettings() {
                       </Box>
 
                       {securityStatus?.tfaEnabled ? (
-                        <Chip label="Protegido" color="success" size="small" />
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <Chip label="Protegido" color="success" size="small" />
+                          <Button
+                            className={styles.btnGhost}
+                            onClick={() => setDisable2FAOpen(true)}
+                          >
+                            Desactivar
+                          </Button>
+                        </Box>
                       ) : (
                         <Button
                           variant="outlined"
@@ -2786,6 +2796,16 @@ export default function AdminSettings() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {disable2FAOpen && (
+        <Disable2FADialog
+          onClose={() => setDisable2FAOpen(false)}
+          onDisabled={async () => {
+            setDisable2FAOpen(false);
+            await reloadSecuritySessions();
+          }}
+        />
+      )}
 
       {/* MODAL: ACTIVAR 2FA */}
       <Dialog

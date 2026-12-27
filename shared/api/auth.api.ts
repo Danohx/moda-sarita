@@ -9,6 +9,7 @@ export type RegisterPayload = {
   apellidoMaterno?: string;
   correo: string;
   contrasena: string;
+  aceptaTerminos: boolean;
 };
 
 export const authApi = {
@@ -18,6 +19,21 @@ export const authApi = {
       body: payload,
       withAuth: false,
     }),
+
+  verifyEmail: async (payload: { token: string; contrasena: string }) => {
+    const response = await apiFetch<LoginResponse>(API_ENDPOINTS.auth.verifyEmail, {
+      method: "POST",
+      body: payload,
+      withAuth: false,
+    });
+
+    tokenStorage.setTokens({
+      accessToken: response.accessToken ?? null,
+      refreshToken: response.refreshToken ?? null,
+    });
+
+    return response;
+  },
 
   login: async (payload: LoginPayload) => {
     const response = await apiFetch<LoginResponse>(API_ENDPOINTS.auth.login, {
