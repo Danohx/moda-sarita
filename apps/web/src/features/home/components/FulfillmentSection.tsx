@@ -1,9 +1,11 @@
 import { ArrowRight, MapPin, Store, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
-import { STORE_CONFIG } from "@web/config/store.config";
+import { useTiendaInfo } from "@web/config/useTiendaInfo";
 import styles from "./FulfillmentSection.module.css";
 
 export function FulfillmentSection() {
+  const { direccion } = useTiendaInfo();
+
   return (
     <section className="section" aria-labelledby="fulfillment-title">
       <div className={`${styles.card} container`}>
@@ -11,7 +13,7 @@ export function FulfillmentSection() {
           <p>Compra como te resulte más cómodo</p>
           <h2 id="fulfillment-title">Recoge en tienda o solicita entrega.</h2>
           <span>
-            El costo de envío se confirma según la zona antes de completar el pago.
+            Verás el costo de envío antes de confirmar tu pedido.
           </span>
           <Link className="text-link" to="/catalogo">
             Empezar a comprar
@@ -26,10 +28,10 @@ export function FulfillmentSection() {
             </span>
             <div>
               <h3>Recoger en boutique</h3>
-              <p>Sin costo de envío. Te avisaremos cuando tu pedido esté listo.</p>
+              <p>Sin costo de envío. Consulta el avance de tu pedido en tu cuenta.</p>
               <small>
                 <MapPin size={15} />
-                {STORE_CONFIG.address}
+                {direccion}
               </small>
             </div>
           </article>
@@ -40,8 +42,8 @@ export function FulfillmentSection() {
             </span>
             <div>
               <h3>Entrega a domicilio</h3>
-              <p>Captura tu dirección y confirmaremos disponibilidad y costo.</p>
-              <small>Cotización personalizada de acuerdo con la zona.</small>
+              <p>Marca tu casa en el mapa para saber si llegamos y cuánto cuesta.</p>
+              <small>El costo depende de tu zona.</small>
             </div>
           </article>
         </div>

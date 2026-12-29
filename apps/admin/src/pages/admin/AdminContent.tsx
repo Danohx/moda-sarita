@@ -9,8 +9,9 @@ import {
   cambiarPublicacionFaq,
   cambiarPublicacionPolitica,
   crearFaq,
+  crearPaginaContenido,
   getFaqsAdmin,
-  getPoliticaPrivacidadAdmin,
+  getPaginaAdmin,
   getVersionesPolitica,
   guardarFaq,
   guardarPoliticaPrivacidad,
@@ -21,6 +22,7 @@ import {
   type ContenidoPaginaVersion,
 } from "@admin/services/contenido.service";
 
+import { htmlATexto, textoAHtml } from "../../utils/textoHtml";
 import { sanitizeHtml } from "@shared/utils/sanitizeHtml";
 
 type TabKey = "politicas" | "faq";
@@ -50,25 +52,21 @@ const emptyFaq = {
   respuesta_texto: "",
 };
 
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
+const PAGINAS = {
+  PRIVACIDAD: "Aviso de privacidad",
+  POLITICA_CAMBIOS: "Cambios y devoluciones",
+} as const;
 
-function plainTextToHtml(value: string) {
-  return value
-    .trim()
-    .split(/\n{2,}/)
-    .map((paragraph) => {
-      const html = escapeHtml(paragraph.trim()).replaceAll("\n", "<br />");
-      return `<p>${html}</p>`;
-    })
-    .join("");
-}
+type ClavePagina = keyof typeof PAGINAS;
+
+const formularioDe = (pagina: ContenidoPagina) => ({
+  titulo: pagina.titulo || "",
+  resumen: pagina.resumen || "",
+  contenido_texto: pagina.contenido_texto || htmlATexto(pagina.contenido_html || ""),
+});
+
+const motivo = (error: unknown, respaldo: string) =>
+  error instanceof Error && error.message ? error.message : respaldo;
 
 export default function AdminContent() {
   const { user } = useAuth();
@@ -96,10 +94,10 @@ export default function AdminContent() {
   const [activeTab, setActiveTab] = useState<TabKey>("politicas");
 
   const [politica, setPolitica] = useState<ContenidoPagina | null>(null);
+  const [clavePagina, setClavePagina] = useState<ClavePagina>("PRIVACIDAD");
   const [politicaForm, setPoliticaForm] = useState({
     titulo: "",
     resumen: "",
-    contenido_html: "",
     contenido_texto: "",
   });
 
@@ -122,7 +120,7 @@ export default function AdminContent() {
     () => [
       {
         key: "politicas",
-        label: "Políticas de privacidad",
+        label: "Páginas legales",
         canView: canViewPages,
       },
       {
@@ -147,34 +145,25 @@ export default function AdminContent() {
       : visibleTabs[0].key;
   }, [activeTab, visibleTabs]);
 
+  async function abrirPagina(clave: ClavePagina) {
+    const pagina = await getPaginaAdmin(clave);
+    setClavePagina(clave);
+    setPolitica(pagina);
+    setPoliticaForm(
+      pagina ? formularioDe(pagina) : { titulo: PAGINAS[clave], resumen: "", contenido_texto: "" },
+    );
+    setVersiones(pagina ? await getVersionesPolitica(pagina.id) : []);
+  }
+
   async function loadAll() {
     setLoading(true);
     setAlert(null);
 
     try {
-      const [politicaData, faqsData] = await Promise.all([
-        canViewPages ? getPoliticaPrivacidadAdmin() : Promise.resolve(null),
+      const [, faqsData] = await Promise.all([
+        canViewPages ? abrirPagina(clavePagina) : Promise.resolve(),
         canViewFaqs ? getFaqsAdmin() : Promise.resolve([]),
       ]);
-
-      if (politicaData) {
-        setPolitica(politicaData);
-        setPoliticaForm({
-          titulo: politicaData.titulo || "",
-          resumen: politicaData.resumen || "",
-          contenido_html: politicaData.contenido_html || "",
-          contenido_texto:
-            politicaData.contenido_texto ||
-            politicaData.contenido_html?.replace(/<[^>]+>/g, "") ||
-            "",
-        });
-
-        const versionesData = await getVersionesPolitica(politicaData.id);
-        setVersiones(versionesData);
-      } else {
-        setPolitica(null);
-        setVersiones([]);
-      }
 
       setFaqs(faqsData);
     } catch (error) {
@@ -185,6 +174,23 @@ export default function AdminContent() {
       });
     } finally {
       setLoading(false);
+    }
+  }
+
+  const sinGuardar =
+    canManagePages &&
+    (politica
+      ? JSON.stringify(politicaForm) !== JSON.stringify(formularioDe(politica))
+      : politicaForm.contenido_texto.trim() !== "");
+
+  async function cambiarPagina(clave: ClavePagina) {
+    if (clave === clavePagina) return;
+    if (sinGuardar && !window.confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
+    setAlert(null);
+    try {
+      await abrirPagina(clave);
+    } catch (error) {
+      showError(motivo(error, "No se pudo cargar la página."));
     }
   }
 
@@ -202,8 +208,6 @@ export default function AdminContent() {
   }
 
   async function handleSavePolitica() {
-    if (!politica) return;
-
     if (!canManagePages) {
       showError("No tienes permiso para modificar páginas de contenido.");
       return;
@@ -214,31 +218,38 @@ export default function AdminContent() {
       return;
     }
 
+    if (politicaForm.contenido_texto.trim().length < 2) {
+      showError("La página debe tener contenido antes de guardarse.");
+      return;
+    }
+
     if (
-      politicaForm.contenido_html.trim().length < 2 &&
-      politicaForm.contenido_texto.trim().length < 2
+      politica?.publicado &&
+      !window.confirm("Esta página está publicada: el cambio se verá en la tienda de inmediato. ¿Guardar?")
     ) {
-      showError("La política debe tener contenido antes de guardarse.");
       return;
     }
 
     setSavingPolitica(true);
 
     try {
-      const htmlFinal = plainTextToHtml(politicaForm.contenido_texto);
-
-      const updated = await guardarPoliticaPrivacidad(politica.id, {
-        titulo: politicaForm.titulo,
-        resumen: politicaForm.resumen || null,
-        contenido_html: htmlFinal,
-        contenido_texto: politicaForm.contenido_texto || null,
-      });
+      const datos = {
+        titulo: politicaForm.titulo.trim(),
+        resumen: politicaForm.resumen.trim() || null,
+        contenido_html: textoAHtml(politicaForm.contenido_texto),
+        contenido_texto: politicaForm.contenido_texto,
+      };
+      const updated = politica
+        ? await guardarPoliticaPrivacidad(politica.id, datos)
+        : await crearPaginaContenido({ clave: clavePagina, ...datos });
 
       setPolitica(updated);
-      showSuccess("Política guardada correctamente.");
+      setPoliticaForm(formularioDe(updated));
+      setVersiones(await getVersionesPolitica(updated.id));
+      showSuccess(updated.publicado ? "Cambios publicados en la tienda." : "Borrador guardado.");
     } catch (error) {
       console.error(error);
-      showError("No se pudo guardar la política.");
+      showError(motivo(error, "No se pudo guardar la página."));
     } finally {
       setSavingPolitica(false);
     }
@@ -262,12 +273,12 @@ export default function AdminContent() {
       setPolitica(updated);
       showSuccess(
         updated.activo
-          ? "Política activada correctamente."
-          : "Política desactivada correctamente.",
+          ? "Página activada correctamente."
+          : "Página desactivada correctamente.",
       );
     } catch (error) {
       console.error(error);
-      showError("No se pudo cambiar el estado de la política.");
+      showError("No se pudo cambiar el estado de la página.");
     }
   }
 
@@ -276,6 +287,11 @@ export default function AdminContent() {
 
     if (!canPublishPages) {
       showError("No tienes permiso para publicar páginas de contenido.");
+      return;
+    }
+
+    if (sinGuardar && !politica.publicado) {
+      showError("Guarda los cambios antes de publicar.");
       return;
     }
 
@@ -292,8 +308,8 @@ export default function AdminContent() {
 
       showSuccess(
         updated.publicado
-          ? "Política publicada correctamente."
-          : "Política despublicada correctamente.",
+          ? "Página publicada correctamente."
+          : "Página despublicada correctamente.",
       );
     } catch (error) {
       console.error(error);
@@ -312,7 +328,9 @@ export default function AdminContent() {
     }
 
     const confirmar = window.confirm(
-      "¿Restaurar esta versión como borrador? Después deberás publicarla manualmente.",
+      politica.publicado
+        ? "La página dejará de verse en la tienda hasta que publiques la versión restaurada. El texto actual queda en el historial. ¿Restaurar?"
+        : "Esta versión reemplazará el borrador actual, que queda en el historial. ¿Restaurar?",
     );
 
     if (!confirmar) return;
@@ -321,12 +339,7 @@ export default function AdminContent() {
       const restored = await restaurarVersionPolitica(politica.id, versionId);
 
       setPolitica(restored);
-      setPoliticaForm({
-        titulo: restored.titulo || "",
-        resumen: restored.resumen || "",
-        contenido_html: restored.contenido_html || "",
-        contenido_texto: restored.contenido_texto || "",
-      });
+      setPoliticaForm(formularioDe(restored));
 
       const versionesData = await getVersionesPolitica(restored.id);
       setVersiones(versionesData);
@@ -334,7 +347,7 @@ export default function AdminContent() {
       showSuccess("Versión restaurada como borrador.");
     } catch (error) {
       console.error(error);
-      showError("No se pudo restaurar la versión.");
+      showError(motivo(error, "No se pudo restaurar la versión."));
     }
   }
 
@@ -357,12 +370,12 @@ export default function AdminContent() {
     setEditingFaqId(faq.id);
 
     const texto =
-      faq.respuesta_texto || faq.respuesta_html?.replace(/<[^>]+>/g, "") || "";
+      faq.respuesta_texto || htmlATexto(faq.respuesta_html || "");
 
     setFaqForm({
       pregunta: faq.pregunta,
       respuesta_texto: texto,
-      respuesta_html: plainTextToHtml(texto),
+      respuesta_html: textoAHtml(texto),
     });
   }
 
@@ -373,7 +386,7 @@ export default function AdminContent() {
     }
 
     const respuestaTexto = faqForm.respuesta_texto.trim();
-    const respuestaHtml = plainTextToHtml(respuestaTexto);
+    const respuestaHtml = textoAHtml(respuestaTexto);
 
     if (faqForm.pregunta.trim().length < 5) {
       showError("La pregunta debe tener al menos 5 caracteres.");
@@ -413,7 +426,7 @@ export default function AdminContent() {
       setFaqs(data);
     } catch (error) {
       console.error(error);
-      showError("No se pudo guardar la pregunta.");
+      showError(motivo(error, "No se pudo guardar la pregunta."));
     } finally {
       setSavingFaq(false);
     }
@@ -533,8 +546,8 @@ export default function AdminContent() {
           <p className={styles.eyebrow}>Panel administrativo</p>
           <h1>Contenido público</h1>
           <p>
-            Administra la política de privacidad y las preguntas frecuentes
-            visibles en la tienda.
+            Administra las páginas legales y las preguntas frecuentes visibles
+            en la tienda.
           </p>
         </div>
       </header>
@@ -558,23 +571,38 @@ export default function AdminContent() {
         ))}
       </section>
 
-      {activeTabToRender === "politicas" && politica && (
+      {activeTabToRender === "politicas" && (
         <section className={styles.grid}>
           <article className={styles.card}>
             <div className={styles.cardHeader}>
               <div>
-                <h2>Política de privacidad</h2>
+                <label className={styles.field}>
+                  <span>Página</span>
+                  <select
+                    value={clavePagina}
+                    onChange={(event) => void cambiarPagina(event.target.value as ClavePagina)}
+                  >
+                    {Object.entries(PAGINAS).map(([clave, nombre]) => (
+                      <option key={clave} value={clave}>{nombre}</option>
+                    ))}
+                  </select>
+                </label>
                 <p>
                   Estado:{" "}
                   <strong>
-                    {politica.activo ? "Activa" : "Inactiva"} /{" "}
-                    {politica.publicado ? "Publicada" : "Borrador"}
+                    {!politica
+                      ? "Todavía no se escribe"
+                      : politica.publicado
+                        ? "Publicada en la tienda"
+                        : politica.activo
+                          ? "Borrador"
+                          : "Inactiva"}
                   </strong>
                 </p>
               </div>
 
               <div className={styles.actions}>
-                {canManagePages && (
+                {canManagePages && politica && (
                   <button
                     type="button"
                     className={styles.secondaryButton}
@@ -584,7 +612,7 @@ export default function AdminContent() {
                   </button>
                 )}
 
-                {canPublishPages && (
+                {canPublishPages && politica && (
                   <button
                     type="button"
                     className={styles.primaryButton}
@@ -626,9 +654,9 @@ export default function AdminContent() {
             </label>
 
             <label className={styles.field}>
-              <span>Contenido de la política</span>
+              <span>Contenido</span>
               <textarea
-                rows={12}
+                rows={18}
                 value={politicaForm.contenido_texto}
                 disabled={!canManagePages}
                 onChange={(event) => {
@@ -637,11 +665,13 @@ export default function AdminContent() {
                   setPoliticaForm((prev) => ({
                     ...prev,
                     contenido_texto: texto,
-                    contenido_html: plainTextToHtml(texto),
                   }));
                 }}
-                placeholder="Escribe aquí la política de privacidad. Separa los párrafos con una línea en blanco."
+                placeholder="Escribe aquí el contenido."
               />
+              <small className={styles.muted}>
+                Separa los párrafos con una línea en blanco. Empieza una línea con ## para un subtítulo o con - para una lista.
+              </small>
             </label>
 
             {canManagePages && (
@@ -668,7 +698,7 @@ export default function AdminContent() {
 
               <div
                 dangerouslySetInnerHTML={{
-                  __html: sanitizeHtml(politicaForm.contenido_html),
+                  __html: sanitizeHtml(textoAHtml(politicaForm.contenido_texto)),
                 }}
               />
             </div>
@@ -684,7 +714,7 @@ export default function AdminContent() {
                 <div key={version.id} className={styles.versionItem}>
                   <div>
                     <strong>Versión {version.numero_version}</strong>
-                    <span>{version.accion}</span>
+                    <span>{version.accion === "RESTAURACION" ? "Restaurada" : "Publicada"}</span>
                     <small>
                       {new Date(version.created_at).toLocaleString("es-MX")}
                     </small>
@@ -755,7 +785,7 @@ export default function AdminContent() {
                   setFaqForm((prev) => ({
                     ...prev,
                     respuesta_texto: texto,
-                    respuesta_html: plainTextToHtml(texto),
+                    respuesta_html: textoAHtml(texto),
                   }));
                 }}
                 placeholder="Escribe la respuesta de forma clara para el cliente."
@@ -822,6 +852,7 @@ export default function AdminContent() {
                       <button
                         type="button"
                         className={styles.iconButton}
+                        aria-label="Subir pregunta"
                         disabled={index === 0}
                         onClick={() => moveFaq(faq, "up")}
                       >
@@ -831,6 +862,7 @@ export default function AdminContent() {
                       <button
                         type="button"
                         className={styles.iconButton}
+                        aria-label="Bajar pregunta"
                         disabled={index === faqs.length - 1}
                         onClick={() => moveFaq(faq, "down")}
                       >

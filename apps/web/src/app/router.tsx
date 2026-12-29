@@ -23,6 +23,7 @@ import { OrderConfirmationPage } from "@web/features/checkout/pages/OrderConfirm
 import { ContactPage } from "@web/features/contact/pages/ContactPage";
 import { FAQPage } from "@web/features/content/pages/FAQPage";
 import { PublicContentPage } from "@web/features/content/pages/PublicContentPage";
+import { SubscriptionLinkPage } from "@web/features/newsletter/pages/SubscriptionLinkPage";
 import { HomePage } from "@web/features/home/pages/HomePage";
 import { ProductDetailPage } from "@web/features/product/pages/ProductDetailPage";
 import { NotFoundPage } from "@web/pages/NotFoundPage";
@@ -73,6 +74,8 @@ export function AppRouter() {
           <Route path="preguntas-frecuentes" element={<FAQPage />} />
           <Route path="privacidad" element={<PublicContentPage contentKey="PRIVACIDAD" eyebrow="Información legal" fallbackTitle="Política de privacidad" fallbackText="La política de privacidad definitiva se encuentra pendiente de publicación por Moda Sarita." />} />
           <Route path="politica-de-cambios" element={<PublicContentPage contentKey="POLITICA_CAMBIOS" eyebrow="Compras" fallbackTitle="Política de cambios" fallbackText="Todas las ventas son finales: Moda Sarita no acepta cambios ni devoluciones. Contacta a la boutique antes de comprar si tienes dudas sobre talla, color o disponibilidad." />} />
+          <Route path="confirmar-suscripcion/:token" element={<SubscriptionLinkPage key="confirmar" tipo="confirmar" />} />
+          <Route path="baja-correos/:token" element={<SubscriptionLinkPage key="baja" tipo="baja" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

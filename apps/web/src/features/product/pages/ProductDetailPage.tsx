@@ -16,6 +16,7 @@ import {
   type ProductoDetalleResponseData,
 } from "@shared/api/productoDetalle.api";
 import type { Variante } from "@shared/api/variantes.api";
+import { useTiendaInfo } from "@web/config/useTiendaInfo";
 import { useCart } from "@web/features/cart/context/CartContext";
 import { formatMoney } from "@web/lib/formatters";
 import styles from "./ProductDetailPage.module.css";
@@ -46,6 +47,7 @@ function priceLabel(detail: ProductoDetalleResponseData, variant: Variante | nul
 export function ProductDetailPage() {
   const { productId = "" } = useParams();
   const { addItem } = useCart();
+  const { direccion } = useTiendaInfo();
   const [detail, setDetail] = useState<ProductoDetalleResponseData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -464,21 +466,21 @@ export function ProductDetailPage() {
               <Store size={20} />
               <span>
                 <strong>Recoge en tienda</strong>
-                Sin costo en Av. Juárez #14 B.
+                Sin costo en {direccion}
               </span>
             </div>
             <div>
               <Truck size={20} />
               <span>
                 <strong>Entrega local</strong>
-                El costo se confirma según tu zona.
+                El costo depende de tu zona.
               </span>
             </div>
             <div>
               <ShieldCheck size={20} />
               <span>
-                <strong>Stock sincronizado</strong>
-                Existencias consultadas desde inventario.
+                <strong>Existencias al momento</strong>
+                Son las mismas piezas que en la boutique.
               </span>
             </div>
           </div>

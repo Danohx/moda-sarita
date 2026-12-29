@@ -100,6 +100,7 @@ const PERMS = {
     "configuracion.ajustes.manage",
     "configuracion.metodos_pago.view",
     "configuracion.metodos_pago.manage",
+    "configuracion.bitacora.view",
     "seguridad.sesiones.read",
     "seguridad.sesiones.revoke",
   ],
@@ -131,6 +132,7 @@ const PERMS = {
     "marketing.cupones.view",
     "marketing.segmentos.view",
     "marketing.plantillas.view",
+    "marketing.campanas.view",
   ],
 
   contenido: ["contenido.paginas.view", "contenido.faq.view"],

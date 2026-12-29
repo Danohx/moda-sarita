@@ -154,7 +154,7 @@
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
 }
 
@@ -576,4 +576,115 @@
   .panel {
     padding: 16px;
   }
+}
+
+/* Segmentos y campañas */
+.reglas {
+  margin: 0 0 14px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-medium);
+}
+
+.reglas legend {
+  padding: 0 6px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.reglas .threeCols {
+  align-items: end;
+}
+
+.conteo {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.nota,
+.aviso {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-small);
+  background: var(--color-primary-bg);
+  font-size: 0.8rem;
+}
+
+.itemMain .aviso {
+  margin: 10px 0 0;
+  opacity: 1;
+}
+
+.campana {
+  align-items: flex-start;
+}
+
+.metricas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 12px 0 0;
+}
+
+.metricas dt {
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+
+.metricas dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.estadoBORRADOR,
+.estadoCANCELADA {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+
+.estadoPROGRAMADA,
+.estadoENVIANDO {
+  background: var(--color-primary-bg);
+  color: var(--color-primary-vibrant);
+}
+
+.estadoENVIADA {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.masButton {
+  align-self: center;
+  padding: 9px 16px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--border-radius-medium);
+  background: var(--color-surface);
+  color: var(--color-primary-vibrant);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dialogoTitulo,
+.dialogoTexto,
+.dialogoVolver,
+.dialogoConfirmar {
+  font-family: var(--font-primary) !important;
+  text-transform: none !important;
+}
+
+.dialogoTitulo,
+.dialogoVolver,
+.dialogoConfirmar {
+  font-weight: 800 !important;
+}
+
+.dialogoVolver {
+  color: var(--color-text) !important;
+}
+
+.dialogoConfirmar:not(:disabled) {
+  background: var(--color-primary-vibrant) !important;
 }

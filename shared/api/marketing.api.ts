@@ -19,7 +19,7 @@ export type AplicaCupon = "PEDIDO" | "PRODUCTO" | "CATEGORIA";
 export type TipoPlantilla = "MARKETING" | "TRANSACCIONAL";
 
 export type SuscripcionMarketing = {
-  id: string;
+  id: number;
   email: string;
   nombre?: string | null;
   telefono?: string | null;
@@ -131,7 +131,7 @@ export async function createSuscripcionMarketing(payload: {
 }
 
 export async function updateSuscripcionMarketing(
-  id: string,
+  id: number,
   payload: {
     nombre?: string | null;
     telefono?: string | null;
@@ -149,7 +149,7 @@ export async function updateSuscripcionMarketing(
 }
 
 export async function updateSuscripcionStatusMarketing(
-  id: string,
+  id: number,
   estado: EstadoSuscripcion,
   motivo_baja?: string | null,
 ) {
@@ -358,4 +358,82 @@ export async function sendPlantillaTestMarketing(
       body: { email_destino },
     },
   );
+}
+// ============================================================
+// CAMPAÑAS
+// ============================================================
+
+export type EstadoCampana = "BORRADOR" | "PROGRAMADA" | "ENVIANDO" | "ENVIADA" | "CANCELADA";
+
+/** null = sin esa regla. */
+export type ReglasSegmento = {
+  tipo: "reglas";
+  compras: "TODAS" | "CON" | "SIN";
+  compro_en_dias: number | null;
+  sin_comprar_dias: number | null;
+  gasto_minimo: number | null;
+  alta_en_dias: number | null;
+};
+
+export type CampanaMarketing = {
+  id: string;
+  nombre: string;
+  plantilla_id: string;
+  segmento_id: string | null;
+  plantilla_nombre: string;
+  segmento_nombre: string | null;
+  asunto: string;
+  estado: EstadoCampana;
+  programada_para: string | null;
+  ultimo_error: string | null;
+  iniciada_en: string | null;
+  finalizada_en: string | null;
+  created_at: string;
+  total: number;
+  pendientes: number;
+  enviados: number;
+  errores: number;
+  omitidos: number;
+  entregados: number;
+  abiertos: number;
+  clics: number;
+  rebotados: number;
+  quejas: number;
+};
+
+export type CampanaPayload = {
+  nombre: string;
+  plantilla_id: string;
+  segmento_id: string | null;
+};
+
+export function fetchCampanasMarketing(params: { limit: number; offset: number }) {
+  return apiFetch<ApiResponse<CampanaMarketing[]> & { metricas_activas: boolean }>(
+    `${API_ENDPOINTS.marketing.campanas}${buildQuery(params)}`,
+  );
+}
+
+export function saveCampanaMarketing(id: string | null, body: CampanaPayload) {
+  return apiFetch<ApiResponse<CampanaMarketing>>(
+    id ? API_ENDPOINTS.marketing.campanaById(id) : API_ENDPOINTS.marketing.campanas,
+    { method: id ? "PATCH" : "POST", body },
+  );
+}
+
+export function accionCampanaMarketing(
+  id: string,
+  accion: "enviar" | "continuar" | "cancelar" | "programar",
+  body: { fecha?: string } = {},
+) {
+  return apiFetch<ApiResponse<CampanaMarketing>>(
+    `${API_ENDPOINTS.marketing.campanaById(id)}/${accion}`,
+    { method: "POST", body },
+  );
+}
+
+export function fetchAudienciaMarketing(criterios: ReglasSegmento | Record<string, unknown> | null) {
+  return apiFetch<ApiResponse<{ total: number }>>(API_ENDPOINTS.marketing.audiencia, {
+    method: "POST",
+    body: { criterios },
+  });
 }

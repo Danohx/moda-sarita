@@ -1,12 +1,12 @@
 import { apiFetch, apiFetchBlob } from "./client";
 import { API_ENDPOINTS } from "./endpoints";
-import { creditoApi } from "./credito.api";
 import type {
   ApiOk,
   ApartadosTabData,
   ClientesTabData,
   CortesTabData,
   CreditoTabData,
+  CuponesTabData,
   FinancieroTabData,
   InventarioTabData,
   ProductosTabData,
@@ -17,7 +17,12 @@ import type {
   ReporteClientesResumen,
   ReporteCorteDetalle,
   ReporteCortesResumen,
+  ReporteCreditoResumen,
   ReporteCuentaCobrar,
+  ReporteCuponDetalle,
+  ReporteCuponesResumen,
+  ReporteExportacion,
+  ReporteOpcionesFiltros,
   ReporteFiltros,
   ReporteFinancieroResumen,
   ReporteInventarioCritico,
@@ -80,10 +85,6 @@ function buildExportFilename(
   filters: ReporteFiltros,
 ) {
   return `reporte-${reporte}-${filters.from}-${filters.to}.${formato}`;
-}
-
-function buildPdfFilename(reporte: ReporteExportable, filters: ReporteFiltros) {
-  return `reporte-${reporte}-${filters.from}-${filters.to}.pdf`;
 }
 
 async function getReporte<T>(
@@ -179,7 +180,7 @@ export const reportesApi = {
     ),
 
   getCreditoResumen: (filters: ReporteFiltros) =>
-    getReporte<ReporteFinancieroResumen>(
+    getReporte<ReporteCreditoResumen>(
       API_ENDPOINTS.reportes.credito.resumen,
       filters,
     ),
@@ -226,12 +227,40 @@ export const reportesApi = {
       filters,
     ),
 
-  getVentasTab: async (filters: ReporteFiltros): Promise<VentasTabData> => {
+  getCuponesResumen: (filters: ReporteFiltros) =>
+    getReporte<ReporteCuponesResumen>(
+      API_ENDPOINTS.reportes.cupones.resumen,
+      filters,
+    ),
+
+  getCuponesDetalle: (filters: ReporteFiltros) =>
+    getReporte<ReporteCuponDetalle[]>(
+      API_ENDPOINTS.reportes.cupones.detalle,
+      filters,
+    ),
+
+  getExportaciones: (filters: ReporteFiltros) =>
+    getReporte<ReporteExportacion[]>(
+      API_ENDPOINTS.reportes.exportaciones,
+      filters,
+    ),
+
+  getOpcionesFiltros: async () =>
+    (
+      await apiFetch<ApiOk<ReporteOpcionesFiltros>>(
+        API_ENDPOINTS.reportes.filtros,
+      )
+    ).data,
+
+  getVentasTab: async (
+    filters: ReporteFiltros,
+    verEmpleados: boolean,
+  ): Promise<VentasTabData> => {
     const [resumen, tendencia, metodosPago, empleados] = await Promise.all([
       reportesApi.getVentasResumen(filters),
       reportesApi.getVentasTendencia(filters),
       reportesApi.getVentasMetodosPago(filters),
-      reportesApi.getVentasEmpleados(filters),
+      verEmpleados ? reportesApi.getVentasEmpleados(filters) : null,
     ]);
 
     return { resumen, tendencia, metodosPago, empleados };
@@ -272,13 +301,12 @@ export const reportesApi = {
   },
 
   getCreditoTab: async (filters: ReporteFiltros): Promise<CreditoTabData> => {
-    const response = await creditoApi.getReporteOperativo({
-      from: filters.from,
-      to: filters.to,
-      limit: filters.limit,
-    });
+    const [resumen, cuentasCobrar] = await Promise.all([
+      reportesApi.getCreditoResumen(filters),
+      reportesApi.getCuentasCobrar(filters),
+    ]);
 
-    return response.data as unknown as CreditoTabData;
+    return { resumen, cuentasCobrar };
   },
 
   getApartadosTab: async (
@@ -295,16 +323,12 @@ export const reportesApi = {
   getFinancieroTab: async (
     filters: ReporteFiltros,
   ): Promise<FinancieroTabData> => {
-    const [resumen, metodosPago, credito] = await Promise.all([
+    const [resumen, metodosPago] = await Promise.all([
       reportesApi.getFinancieroResumen(filters),
       reportesApi.getFinancieroMetodosPago(filters),
-      creditoApi.getReporteFinanciero({ from: filters.from, to: filters.to }),
     ]);
 
-    return {
-      resumen: { ...resumen, ...credito.data },
-      metodosPago,
-    } as unknown as FinancieroTabData;
+    return { resumen, metodosPago };
   },
 
   getCortesTab: async (filters: ReporteFiltros): Promise<CortesTabData> => {
@@ -316,37 +340,29 @@ export const reportesApi = {
     return { resumen, detalle };
   },
 
-  exportPdf: async (reporte: ReporteExportable, filters: ReporteFiltros) => {
-    if (reporte === "credito") {
-      await creditoApi.exportarReporteOperativo("pdf", filters);
-      return;
-    }
-    if (reporte === "financiero") {
-      await creditoApi.exportarReporteFinanciero("pdf", filters);
-      return;
-    }
+  getCuponesTab: async (filters: ReporteFiltros): Promise<CuponesTabData> => {
+    const [resumen, detalle] = await Promise.all([
+      reportesApi.getCuponesResumen(filters),
+      reportesApi.getCuponesDetalle(filters),
+    ]);
 
-    const blob = await apiFetchBlob(
-      `${API_ENDPOINTS.reportes.export.pdf}${buildExportQuery(reporte, filters)}`,
-    );
-
-    downloadBlob(blob, buildPdfFilename(reporte, filters));
+    return { resumen, detalle };
   },
 
-  exportExcel: async (reporte: ReporteExportable, filters: ReporteFiltros) => {
-    if (reporte === "credito") {
-      await creditoApi.exportarReporteOperativo("excel", filters);
-      return;
-    }
-    if (reporte === "financiero") {
-      await creditoApi.exportarReporteFinanciero("excel", filters);
-      return;
-    }
-
+  exportar: async (
+    formato: "pdf" | "excel",
+    reporte: ReporteExportable,
+    filters: ReporteFiltros,
+  ) => {
+    // Sin límite de filas: el archivo lleva todo, no solo lo visible.
+    const todo = { ...filters, limit: undefined, offset: undefined };
     const blob = await apiFetchBlob(
-      `${API_ENDPOINTS.reportes.export.excel}${buildExportQuery(reporte, filters)}`,
+      `${API_ENDPOINTS.reportes.export[formato]}${buildExportQuery(reporte, todo)}`,
     );
 
-    downloadBlob(blob, buildExportFilename(reporte, "xlsx", filters));
+    downloadBlob(
+      blob,
+      buildExportFilename(reporte, formato === "pdf" ? "pdf" : "xlsx", filters),
+    );
   },
 };

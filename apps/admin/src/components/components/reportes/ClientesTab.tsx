@@ -4,7 +4,12 @@ import type {
   ReporteClienteTendencia,
   ReporteValor,
 } from "@admin/types/reportes.types";
-import { formatMoney, formatNumber } from "@admin/utils/reportesFormat";
+import {
+  formatFecha,
+  formatMoney,
+  formatNumber,
+} from "@admin/utils/reportesFormat";
+import TablaPaginada from "./TablaPaginada";
 import styles from "../../../../styles/components/reportes/ClientesTab.module.css";
 
 type ClientesTabProps = {
@@ -15,34 +20,6 @@ type ClientesTabProps = {
 function toNumber(value: ReporteValor | undefined): number {
   const number = Number(value ?? 0);
   return Number.isFinite(number) ? number : 0;
-}
-
-function formatDateLabel(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    timeZone: "America/Mexico_City",
-  }).format(date);
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Sin registro";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
 }
 
 function getInitials(name: string): string {
@@ -73,7 +50,7 @@ function ClientesMetricCard({
 }
 
 function ClientesNuevosChart({ data }: { data: ReporteClienteTendencia[] }) {
-  if (data.length === 0) {
+  if (data.every((item) => toNumber(item.clientes_nuevos) === 0)) {
     return (
       <div className={styles.emptyState}>
         No hay clientes nuevos en este periodo.
@@ -95,7 +72,7 @@ function ClientesNuevosChart({ data }: { data: ReporteClienteTendencia[] }) {
         <div className={styles.chartSingleBreakdown}>
           {data.map((d) => (
             <span key={d.periodo} className={styles.chartSingleItem}>
-              <b>{formatDateLabel(d.periodo)}</b>:{" "}
+              <b>{formatFecha(d.periodo, true)}</b>:{" "}
               {formatNumber(d.clientes_nuevos)}
             </span>
           ))}
@@ -116,25 +93,28 @@ function ClientesNuevosChart({ data }: { data: ReporteClienteTendencia[] }) {
   const values = data.map((d) => toNumber(d.clientes_nuevos));
   const maxVal = Math.max(...values, 1);
 
-  // Eje Y con valores enteros
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => ({
+  // Eje Y con valores enteros, sin repetir marcas
+  const paso = Math.ceil(maxVal / 4);
+  const yTicks = Array.from(
+    { length: Math.floor(maxVal / paso) + 1 },
+    (_, i) => (i * paso) / maxVal,
+  ).map((t) => ({
     ratio: t,
     y: padT + chartH - t * chartH,
     label: Math.round(t * maxVal).toString(),
   }));
 
-  const gap = Math.max(3, Math.min(10, chartW / data.length / 5));
-  const barW = Math.max(6, (chartW - gap * (data.length - 1)) / data.length);
+  const gap = Math.min(10, chartW / data.length / 5);
+  const barW = (chartW - gap * (data.length - 1)) / data.length;
 
   const bars = data.map((d, i) => {
     const ratio = toNumber(d.clientes_nuevos) / maxVal;
-    // Limita la altura máxima al 90% del área para que nunca tape todo
-    const barH = ratio * chartH * 0.9;
+    const barH = ratio * chartH;
     return {
       x: padL + i * (barW + gap),
       y: padT + chartH - barH,
       h: barH,
-      label: formatDateLabel(d.periodo),
+      label: formatFecha(d.periodo, true),
       value: toNumber(d.clientes_nuevos),
     };
   });
@@ -181,9 +161,9 @@ function ClientesNuevosChart({ data }: { data: ReporteClienteTendencia[] }) {
             y={bar.h < 2 ? padT + chartH - 2 : bar.y}
             width={barW}
             height={Math.max(bar.h, 2)}
-            rx="5"
+            rx={Math.min(5, barW / 3)}
             fill="var(--color-primary-vibrant)"
-            opacity={i % 2 === 0 ? "0.85" : "0.55"}
+            opacity="0.85"
           />
         ))}
 
@@ -233,62 +213,66 @@ function ClientesFrecuentesTable({
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Compras</th>
-            <th>Total comprado</th>
-            <th>Última compra</th>
-            <th>Promedio</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {clients.map((client) => {
-            const compras = toNumber(client.compras);
-            const totalComprado = toNumber(client.total_comprado);
-            const promedio = compras > 0 ? totalComprado / compras : 0;
-
-            return (
-              <tr key={client.cliente_id}>
-                <td>
-                  <div className={styles.clientCell}>
-                    <div className={styles.avatar}>
-                      {getInitials(client.cliente)}
-                    </div>
-
-                    <div>
-                      <span className={styles.clientName}>
-                        {client.cliente}
-                      </span>
-                      <span className={styles.clientMeta}>
-                        ID: {client.cliente_id.slice(0, 8)}
-                      </span>
-                    </div>
-                  </div>
-                </td>
-
-                <td>
-                  <span className={styles.badge}>
-                    {formatNumber(client.compras)}
-                  </span>
-                </td>
-
-                <td className={styles.tableStrong}>
-                  {formatMoney(client.total_comprado)}
-                </td>
-
-                <td>{formatDateTime(client.ultima_compra)}</td>
-
-                <td>{formatMoney(promedio)}</td>
+    <TablaPaginada filas={clients}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Compras</th>
+                <th>Total comprado</th>
+                <th>Última compra</th>
+                <th>Promedio</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+
+            <tbody>
+              {visibles.map((client) => {
+                const compras = toNumber(client.compras);
+                const totalComprado = toNumber(client.total_comprado);
+                const promedio = compras > 0 ? totalComprado / compras : 0;
+
+                return (
+                  <tr key={client.cliente_id}>
+                    <td>
+                      <div className={styles.clientCell}>
+                        <div className={styles.avatar}>
+                          {getInitials(client.cliente)}
+                        </div>
+
+                        <div>
+                          <span className={styles.clientName}>
+                            {client.cliente}
+                          </span>
+                          <span className={styles.clientMeta}>
+                            {client.telefono ?? "Sin teléfono"}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td>
+                      <span className={styles.badge}>
+                        {formatNumber(client.compras)}
+                      </span>
+                    </td>
+
+                    <td className={styles.tableStrong}>
+                      {formatMoney(client.total_comprado)}
+                    </td>
+
+                    <td>{formatFecha(client.ultima_compra)}</td>
+
+                    <td>{formatMoney(promedio)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 

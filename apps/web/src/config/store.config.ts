@@ -9,26 +9,3 @@ export const STORE_CONFIG = {
   deliveryLabel: "Entrega disponible según tu zona",
   finalSaleMessage: "Ventas finales. No se aceptan cambios ni devoluciones.",
 } as const;
-
-export const FALLBACK_CATEGORIES = [
-  {
-    id: "vestidos",
-    nombre: "Vestidos",
-    descripcion: "Siluetas femeninas para ocasiones especiales y días casuales.",
-  },
-  {
-    id: "blusas",
-    nombre: "Blusas",
-    descripcion: "Prendas versátiles para combinar con tu estilo diario.",
-  },
-  {
-    id: "pantalones",
-    nombre: "Pantalones",
-    descripcion: "Cortes cómodos y modernos para completar cualquier look.",
-  },
-  {
-    id: "accesorios",
-    nombre: "Accesorios",
-    descripcion: "Bolsos, carteras y detalles que transforman tu outfit.",
-  },
-] as const;

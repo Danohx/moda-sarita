@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import type { TiendaDireccionPayload } from "./tienda.api";
 
 const CUENTA_ENDPOINTS = {
   resumen: "/cuenta/resumen",
@@ -17,6 +18,10 @@ const CUENTA_ENDPOINTS = {
   apartados: "/cuenta/apartados",
   pedidoById: (id: string | number) => `/cuenta/pedidos/${id}`,
   pedidoPagos: (id: string | number) => `/cuenta/pedidos/${id}/pagos`,
+  pedidoTransferencia: (id: string | number) =>
+    `/cuenta/pedidos/${id}/transferencia`,
+  direccionById: (id: string | number) => `/cuenta/direcciones/${id}`,
+  contrasena: "/cuenta/contrasena",
 } as const;
 
 type ApiResponse<T> = {
@@ -190,6 +195,8 @@ export type CuentaPedidoResumen = {
   total_pagado?: string | number;
   saldo_pendiente?: string | number;
   fecha_limite_apartado?: string | null;
+  /** Hasta cuándo se apartan las prendas de un pedido web sin pagar. */
+  fecha_limite_pago?: string | null;
   fecha_creacion: string;
   fecha_cancelacion?: string | null;
   motivo_cancelacion?: string | null;
@@ -362,4 +369,23 @@ export const cuentaApi = {
       CUENTA_ENDPOINTS.pedidoPagos(id),
       { method: "GET", query: params },
     ),
+
+  /** Avisa que ya se transfirió; el pago sigue pendiente hasta que la boutique lo confirme. */
+  avisarTransferencia: (id: string | number, referencia: string) =>
+    apiFetch<ApiResponse<{ referencia_externa: string }>>(
+      CUENTA_ENDPOINTS.pedidoTransferencia(id),
+      { method: "POST", body: { referencia } },
+    ),
+
+  actualizarDireccion: (id: string | number, payload: TiendaDireccionPayload) =>
+    apiFetch<ApiResponse<CuentaDireccion>>(CUENTA_ENDPOINTS.direccionById(id), {
+      method: "PATCH",
+      body: payload,
+    }),
+
+  cambiarContrasena: (actual: string, nueva: string) =>
+    apiFetch<{ ok: boolean; msg: string }>(CUENTA_ENDPOINTS.contrasena, {
+      method: "POST",
+      body: { actual, nueva },
+    }),
 };

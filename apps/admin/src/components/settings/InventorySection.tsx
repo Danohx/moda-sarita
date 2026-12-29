@@ -139,6 +139,28 @@ export function InventorySection({
               <FormControlLabel
                 control={
                   <Switch
+                    checked={getInventoryBool("inventario.aplicar_stock_minimo_en_nuevos_productos", true)}
+                    disabled={!canManageInventorySettings}
+                    onChange={(e) => updateInventoryLocal("inventario.aplicar_stock_minimo_en_nuevos_productos", e.target.checked)}
+                  />
+                }
+                label="Usar el stock mínimo general en productos nuevos"
+              />
+
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={getInventoryBool("inventario.motivo_obligatorio_ajuste", true)}
+                    disabled={!canManageInventorySettings}
+                    onChange={(e) => updateInventoryLocal("inventario.motivo_obligatorio_ajuste", e.target.checked)}
+                  />
+                }
+                label="Pedir un motivo en cada ajuste de inventario"
+              />
+
+              <FormControlLabel
+                control={
+                  <Switch
                     checked={getInventoryBool(
                       "inventario.mostrar_alertas_bajo_stock",
                       true,

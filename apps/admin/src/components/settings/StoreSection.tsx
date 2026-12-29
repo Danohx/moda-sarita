@@ -14,11 +14,14 @@ import {
   configuracionService,
   type ConfigParametro,
 } from "@admin/services/configuracion.service";
+import { ParametrosForm } from "./ParametrosForm";
 import { TabPanel } from "./TabPanel";
 import type { SetState } from "./types";
 
 type StoreSectionProps = {
   tabValue: number;
+  parametros: ConfigParametro[];
+  onParametros: (guardados: ConfigParametro[]) => void;
   ticketParams: ConfigParametro[];
   setTicketParams: SetState<ConfigParametro[]>;
   canManageStoreSettings: boolean;
@@ -26,8 +29,19 @@ type StoreSectionProps = {
   setError: SetState<string | null>;
 };
 
+const DATOS_PUBLICOS = [
+  "tienda.telefono",
+  "tienda.whatsapp",
+  "tienda.email_contacto",
+  "tienda.redes_sociales",
+  "tienda.direccion",
+  "tienda.horario_atencion",
+];
+
 export function StoreSection({
   tabValue,
+  parametros,
+  onParametros,
   ticketParams,
   setTicketParams,
   canManageStoreSettings,
@@ -86,15 +100,22 @@ export function StoreSection({
 
   return (
     <TabPanel value={tabValue} index={3}>
+      <ParametrosForm
+        titulo="Datos de contacto en la tienda en línea"
+        descripcion="Se muestran en el pie de página, en Contacto y en los avisos de pago."
+        claves={DATOS_PUBLICOS}
+        parametros={parametros}
+        puedeEditar={canManageStoreSettings}
+        onGuardado={onParametros}
+      />
       <Paper className={styles.paperPadded}>
         <Box className={styles.sectionHeader}>
           <Box>
             <Typography variant="h6" className={styles.paperTitlePink}>
-              Datos de la Tienda
+              Ticket de venta
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Estos datos se usan en los tickets PDF y en la configuración
-              pública de la tienda.
+              Datos y textos que se imprimen en los tickets.
             </Typography>
           </Box>
 
@@ -224,22 +245,6 @@ export function StoreSection({
                 alignItems: "center",
               }}
             >
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={getTicketBool("ticket.mostrar_logo", true)}
-                    disabled={!canManageStoreSettings}
-                    onChange={(e) =>
-                      updateTicketLocal(
-                        "ticket.mostrar_logo",
-                        e.target.checked,
-                      )
-                    }
-                  />
-                }
-                label="Mostrar logo"
-              />
-
               <FormControlLabel
                 control={
                   <Switch

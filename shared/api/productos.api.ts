@@ -73,6 +73,9 @@ type ProductoFilters = {
   categoriaId?: string | number;
   destacado?: boolean;
   activo?: boolean;
+  /** Solo en la lista pública: variantes con existencias. */
+  tallaId?: string | number;
+  colorId?: string | number;
 };
 
 export const productosApi = {

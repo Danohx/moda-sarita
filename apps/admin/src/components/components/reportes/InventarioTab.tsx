@@ -4,6 +4,7 @@ import type {
   ReporteValor,
 } from "@admin/types/reportes.types";
 import { formatMoney, formatNumber } from "@admin/utils/reportesFormat";
+import TablaPaginada from "./TablaPaginada";
 import styles from "../../../../styles/components/reportes/InventarioTab.module.css";
 
 type InventarioTabProps = {
@@ -119,76 +120,82 @@ function InventarioCriticoTable({
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>Producto</th>
-            <th>Categoría</th>
-            <th>SKU</th>
-            <th>Físico</th>
-            <th>Apartado</th>
-            <th>Disponible</th>
-            <th>Mínimo</th>
-            <th>Estado</th>
-            <th>Precio venta</th>
-            <th>Valor costo</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {products.map((product) => {
-            const estado = getEstadoInventario(product);
-
-            return (
-              <tr key={product.variante_id}>
-                <td>
-                  <div className={styles.productCell}>
-                    <ProductImage
-                      src={product.imagen_principal}
-                      alt={product.producto}
-                    />
-
-                    <div>
-                      <span className={styles.productName}>
-                        {product.producto}
-                      </span>
-                      <span className={styles.productMeta}>
-                        Variante: {product.variante_id.slice(0, 8)}
-                      </span>
-                    </div>
-                  </div>
-                </td>
-
-                <td>{product.categoria ?? "Sin categoría"}</td>
-
-                <td>{product.sku ?? "Sin SKU"}</td>
-
-                <td>{formatNumber(product.stock_fisico)}</td>
-
-                <td>{formatNumber(product.stock_apartado)}</td>
-
-                <td className={getStockClass(product.stock_disponible)}>
-                  {formatNumber(product.stock_disponible)}
-                </td>
-
-                <td>{formatNumber(product.stock_minimo)}</td>
-
-                <td>
-                  <span className={estado.className}>{estado.label}</span>
-                </td>
-
-                <td>{formatOptionalMoney(product.precio_venta)}</td>
-
-                <td className={styles.tableStrong}>
-                  {formatOptionalMoney(product.valor_costo)}
-                </td>
+    <TablaPaginada filas={products}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th>SKU</th>
+                <th>Físico</th>
+                <th>Apartado</th>
+                <th>Disponible</th>
+                <th>Mínimo</th>
+                <th>Estado</th>
+                <th>Precio venta</th>
+                <th>Valor costo</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+
+            <tbody>
+              {visibles.map((product) => {
+                const estado = getEstadoInventario(product);
+
+                return (
+                  <tr key={product.variante_id}>
+                    <td>
+                      <div className={styles.productCell}>
+                        <ProductImage
+                          src={product.imagen_principal}
+                          alt={product.producto}
+                        />
+
+                        <div>
+                          <span className={styles.productName}>
+                            {product.producto}
+                          </span>
+                          <span className={styles.productMeta}>
+                            {[product.talla, product.color]
+                          .filter(Boolean)
+                          .join(" / ") || "Sin variante"}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td>{product.categoria ?? "Sin categoría"}</td>
+
+                    <td>{product.sku ?? "Sin SKU"}</td>
+
+                    <td>{formatNumber(product.stock_fisico)}</td>
+
+                    <td>{formatNumber(product.stock_apartado)}</td>
+
+                    <td className={getStockClass(product.stock_disponible)}>
+                      {formatNumber(product.stock_disponible)}
+                    </td>
+
+                    <td>{formatNumber(product.stock_minimo)}</td>
+
+                    <td>
+                      <span className={estado.className}>{estado.label}</span>
+                    </td>
+
+                    <td>{formatOptionalMoney(product.precio_venta)}</td>
+
+                    <td className={styles.tableStrong}>
+                      {formatOptionalMoney(product.valor_costo)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 
@@ -284,6 +291,11 @@ export default function InventarioTab({ data, loading }: InventarioTabProps) {
             <MovimientoCard
               label="Salidas"
               value={formatNumber(movimientos.salidas_unidades)}
+            />
+
+            <MovimientoCard
+              label="Reservas de apartados"
+              value={formatNumber(movimientos.reservas_unidades)}
             />
 
             <MovimientoCard

@@ -10,12 +10,12 @@ const benefits = [
   {
     icon: Truck,
     title: "Entrega según tu zona",
-    description: "Cotizamos el costo de entrega de acuerdo con tu ubicación.",
+    description: "El costo depende de tu ubicación y lo ves antes de pagar.",
   },
   {
     icon: CreditCard,
     title: "Pago flexible",
-    description: "Paga mediante transferencia o tarjeta cuando el método esté habilitado.",
+    description: "Elige entre los métodos disponibles al finalizar tu compra.",
   },
   {
     icon: ShieldCheck,

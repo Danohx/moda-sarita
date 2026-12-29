@@ -4,6 +4,10 @@
   background: var(--color-ink);
 }
 
+.boletin {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
 .grid {
   display: grid;
   grid-template-columns: 1.35fr repeat(3, 1fr);
@@ -62,7 +66,10 @@
   color: white;
 }
 
-.contactList a {
+.contactList a,
+.contactList p {
+  margin: 0;
+  color: #d8c7d0;
   display: flex;
   align-items: flex-start;
   gap: 0.65rem;

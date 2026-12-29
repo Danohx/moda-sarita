@@ -5,7 +5,14 @@ import type {
   ReporteVentasEmpleado,
   VentasTabData,
 } from "@admin/types/reportes.types";
-import { formatMoney, formatNumber } from "@admin/utils/reportesFormat";
+import {
+  formatFecha,
+  formatMetodoPago,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from "@admin/utils/reportesFormat";
+import TablaPaginada from "./TablaPaginada";
 import styles from "../../../../styles/components/reportes/VentasTab.module.css";
 
 type VentasTabProps = {
@@ -13,37 +20,12 @@ type VentasTabProps = {
   loading: boolean;
 };
 
+// Con más periodos, los puntos se enciman y tapan la línea.
+const MAX_PUNTOS = 31;
+
 function toNumber(value: ReporteValor | undefined): number {
   const number = Number(value ?? 0);
   return Number.isFinite(number) ? number : 0;
-}
-
-function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
-
-function formatDateLabel(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    timeZone: "America/Mexico_City",
-  }).format(date);
-}
-
-function getMetodoPagoLabel(metodo: string): string {
-  const labels: Record<string, string> = {
-    EFECTIVO: "Efectivo",
-    TARJETA_CREDITO: "Tarjeta crédito",
-    TARJETA_DEBITO: "Tarjeta débito",
-    TRANSFERENCIA: "Transferencia",
-    CREDITO_TIENDA: "Crédito tienda",
-    PAYPAL: "PayPal",
-    MERCADO_PAGO: "Mercado Pago",
-  };
-
-  return labels[metodo] ?? metodo;
 }
 
 function VentasMetricCard({
@@ -65,7 +47,7 @@ function VentasMetricCard({
 }
 
 function VentasTrendChart({ data }: { data: ReporteTendenciaVenta[] }) {
-  if (data.length === 0) {
+  if (data.every((item) => toNumber(item.ventas_totales) === 0)) {
     return (
       <div className={styles.chartEmpty}>
         No hay ventas registradas en este periodo.
@@ -79,7 +61,7 @@ function VentasTrendChart({ data }: { data: ReporteTendenciaVenta[] }) {
     return (
       <div className={styles.chartSinglePoint}>
         <span className={styles.chartSingleLabel}>
-          {formatDateLabel(item.periodo)}
+          {formatFecha(item.periodo)}
         </span>
         <strong className={styles.chartSingleValue}>
           {formatMoney(toNumber(item.ventas_totales))}
@@ -112,7 +94,7 @@ function VentasTrendChart({ data }: { data: ReporteTendenciaVenta[] }) {
   const points = data.map((d, i) => ({
     x: padL + (i / (data.length - 1)) * chartW,
     y: padT + chartH - (toNumber(d.ventas_totales) / maxVal) * chartH,
-    label: formatDateLabel(d.periodo),
+    label: formatFecha(d.periodo, true),
     value: toNumber(d.ventas_totales),
   }));
 
@@ -178,7 +160,7 @@ function VentasTrendChart({ data }: { data: ReporteTendenciaVenta[] }) {
         <path d={areaPath} fill="url(#areaGradVentas)" />
         <polyline className={styles.chartLine} points={polyline} />
 
-        {points.map((p) => (
+        {(points.length <= MAX_PUNTOS ? points : []).map((p) => (
           <circle
             key={`${p.label}-${p.x}`}
             className={styles.chartPoint}
@@ -241,7 +223,7 @@ function MetodosPagoTable({ data }: { data: ReporteMetodoPago[] }) {
               <tr key={item.metodo}>
                 <td>
                   <span className={styles.badge}>
-                    {getMetodoPagoLabel(item.metodo)}
+                    {formatMetodoPago(item.metodo)}
                   </span>
                 </td>
                 <td className={styles.tableStrong}>{formatMoney(total)}</td>
@@ -266,33 +248,37 @@ function EmpleadosTable({ data }: { data: ReporteVentasEmpleado[] }) {
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>Empleado</th>
-            <th>Ventas</th>
-            <th>Productos</th>
-            <th>Total vendido</th>
-            <th>Ticket promedio</th>
-          </tr>
-        </thead>
+    <TablaPaginada filas={data}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Empleado</th>
+                <th>Ventas</th>
+                <th>Productos</th>
+                <th>Total vendido</th>
+                <th>Ticket promedio</th>
+              </tr>
+            </thead>
 
-        <tbody>
-          {data.map((item) => (
-            <tr key={item.vendedor_id ?? item.vendedor}>
-              <td className={styles.tableStrong}>{item.vendedor}</td>
-              <td>{formatNumber(item.ventas)}</td>
-              <td>{formatNumber(item.productos_vendidos)}</td>
-              <td className={styles.tableStrong}>
-                {formatMoney(item.total_vendido)}
-              </td>
-              <td>{formatMoney(item.ticket_promedio)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            <tbody>
+              {visibles.map((item) => (
+                <tr key={item.vendedor_id ?? item.vendedor}>
+                  <td className={styles.tableStrong}>{item.vendedor}</td>
+                  <td>{formatNumber(item.ventas)}</td>
+                  <td>{formatNumber(item.productos_vendidos)}</td>
+                  <td className={styles.tableStrong}>
+                    {formatMoney(item.total_vendido)}
+                  </td>
+                  <td>{formatMoney(item.ticket_promedio)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 
@@ -323,7 +309,7 @@ export default function VentasTab({ data, loading }: VentasTabProps) {
         <VentasMetricCard
           label="Ingresos confirmados"
           value={formatMoney(resumen.ingresos_confirmados)}
-          helper="Pagos confirmados"
+          helper="Pagos del periodo menos reembolsos"
         />
 
         <VentasMetricCard
@@ -355,6 +341,12 @@ export default function VentasTab({ data, loading }: VentasTabProps) {
           value={formatMoney(resumen.costo_envio_total)}
           helper="Envíos cobrados"
         />
+
+        <VentasMetricCard
+          label="Canceladas o anuladas"
+          value={formatNumber(resumen.ventas_canceladas)}
+          helper={`${formatMoney(resumen.monto_cancelado)}, no suman a las ventas`}
+        />
       </div>
 
       <article className={styles.card}>
@@ -384,18 +376,20 @@ export default function VentasTab({ data, loading }: VentasTabProps) {
           <MetodosPagoTable data={data.metodosPago} />
         </article>
 
-        <article className={styles.card}>
-          <header className={styles.cardHeader}>
-            <div>
-              <h3 className={styles.cardTitle}>Ventas por empleado</h3>
-              <p className={styles.cardSubtitle}>
-                Rendimiento del personal durante el periodo.
-              </p>
-            </div>
-          </header>
+        {data.empleados ? (
+          <article className={styles.card}>
+            <header className={styles.cardHeader}>
+              <div>
+                <h3 className={styles.cardTitle}>Ventas por empleado</h3>
+                <p className={styles.cardSubtitle}>
+                  Rendimiento del personal durante el periodo.
+                </p>
+              </div>
+            </header>
 
-          <EmpleadosTable data={data.empleados} />
-        </article>
+            <EmpleadosTable data={data.empleados} />
+          </article>
+        ) : null}
       </div>
     </section>
   );

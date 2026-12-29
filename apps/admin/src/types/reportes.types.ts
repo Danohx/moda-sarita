@@ -1,3 +1,5 @@
+import type { EstadoCredito } from "@admin/types/credito.types";
+
 export type ReporteGroupBy = "day" | "week" | "month";
 
 export type ReporteValor = string | number | null;
@@ -31,6 +33,8 @@ export type ReporteVentasResumen = {
   productos_vendidos?: ReporteValor;
   descuentos_totales?: ReporteValor;
   costo_envio_total?: ReporteValor;
+  ventas_canceladas?: ReporteValor;
+  monto_cancelado?: ReporteValor;
 };
 
 export type ReporteInventarioResumen = {
@@ -58,16 +62,33 @@ export type ReporteClientesResumen = {
 };
 
 export type ReporteFinancieroResumen = {
-  ingresos_confirmados?: ReporteValor;
+  ventas_realizadas?: ReporteValor;
+  dinero_cobrado?: ReporteValor;
   pagos_confirmados?: ReporteValor;
-  efectivo?: ReporteValor;
-  tarjeta?: ReporteValor;
-  transferencia?: ReporteValor;
-  credito_tienda?: ReporteValor;
-  otros?: ReporteValor;
-  cuentas_por_cobrar?: ReporteValor;
+  reembolsos?: ReporteValor;
+  monto_financiado?: ReporteValor;
+  saldo_pendiente?: ReporteValor;
+  saldo_vencido?: ReporteValor;
+  cobranza_credito?: ReporteValor;
+  enganches_credito?: ReporteValor;
+  abonos_credito?: ReporteValor;
   cortes_cerrados?: ReporteValor;
   diferencia_cortes_total?: ReporteValor;
+};
+
+export type ReporteCreditoResumen = {
+  creditos_activos?: ReporteValor;
+  creditos_en_mora?: ReporteValor;
+  creditos_incumplidos?: ReporteValor;
+  cuentas_con_saldo?: ReporteValor;
+  creditos_liquidados_periodo?: ReporteValor;
+  monto_financiado_periodo?: ReporteValor;
+  saldo_pendiente_total?: ReporteValor;
+  saldo_vencido_total?: ReporteValor;
+  cobranza_periodo?: ReporteValor;
+  enganches_periodo?: ReporteValor;
+  abonos_periodo?: ReporteValor;
+  tasa_recuperacion?: ReporteValor;
 };
 
 export type ReporteResumenGeneral = {
@@ -115,6 +136,9 @@ export type ReporteProducto = {
   sku: string | null;
   unidades_vendidas: ReporteValor;
   ingresos: ReporteValor;
+  participacion: ReporteValor;
+  utilidad_estimada?: ReporteValor;
+  margen_estimado_porcentaje?: ReporteValor;
   imagen_principal?: string | null;
 };
 
@@ -131,6 +155,8 @@ export type ReporteInventarioCritico = {
   producto_id: string;
   variante_id: string;
   producto: string;
+  talla: string | null;
+  color: string | null;
   sku: string | null;
   categoria: string | null;
   stock_fisico: ReporteValor;
@@ -148,12 +174,14 @@ export type ReporteMovimientosInventario = {
   movimientos?: ReporteValor;
   entradas_unidades?: ReporteValor;
   salidas_unidades?: ReporteValor;
+  reservas_unidades?: ReporteValor;
   ajustes?: ReporteValor;
 };
 
 export type ReporteClienteFrecuente = {
   cliente_id: string;
   cliente: string;
+  telefono: string | null;
   compras: ReporteValor;
   total_comprado: ReporteValor;
   ultima_compra: string | null;
@@ -165,16 +193,24 @@ export type ReporteClienteTendencia = {
 };
 
 export type ReporteCuentaCobrar = {
+  credito_id: string;
   cliente_id: string;
-  cliente: string;
+  cliente_nombre: string;
   telefono: string | null;
-  email: string | null;
-  limite_credito: ReporteValor;
-  saldo_deudor: ReporteValor;
-  credito_disponible?: ReporteValor;
+  pedido_folio: string | number | null;
+  estado: EstadoCredito;
+  monto_financiado: ReporteValor;
+  saldo_pendiente: ReporteValor;
+  total_vencido: ReporteValor;
+  proximo_vencimiento: string | null;
+  monto_proxima_cuota: ReporteValor;
+  datos_calendario_completos: boolean;
+  origen: string;
 };
 
 export type ReporteApartadosResumen = {
+  apartados_creados?: ReporteValor;
+  proximos_a_vencer?: ReporteValor;
   apartados_activos?: ReporteValor;
   apartados_liquidados?: ReporteValor;
   apartados_cancelados?: ReporteValor;
@@ -220,11 +256,56 @@ export type ReporteCorteDetalle = {
   observaciones: string | null;
 };
 
+export type ReporteCuponesResumen = {
+  cupones_usados?: ReporteValor;
+  pedidos_con_cupon?: ReporteValor;
+  descuento_total?: ReporteValor;
+  ventas_con_cupon?: ReporteValor;
+  ticket_promedio?: ReporteValor;
+};
+
+export type ReporteCuponDetalle = {
+  cupon_id: number;
+  codigo: string;
+  nombre: string | null;
+  canal: string | null;
+  activo: boolean;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  usos: ReporteValor;
+  clientes: ReporteValor;
+  descuento: ReporteValor;
+  ventas: ReporteValor;
+};
+
+export type ReporteExportacion = {
+  id: string;
+  tipo_reporte: string;
+  formato: string;
+  filtros: { from?: string; to?: string } | null;
+  usuario_nombre: string;
+  total_registros: number | null;
+  estado: string;
+  created_at: string;
+};
+
+export type ReporteOpcion<Id extends string | number> = {
+  id: Id;
+  nombre: string;
+};
+
+export type ReporteOpcionesFiltros = {
+  vendedores: ReporteOpcion<string>[];
+  categorias: ReporteOpcion<number>[];
+  proveedores: ReporteOpcion<number>[];
+};
+
 export type VentasTabData = {
   resumen: ReporteVentasResumen;
   tendencia: ReporteTendenciaVenta[];
   metodosPago: ReporteMetodoPago[];
-  empleados: ReporteVentasEmpleado[];
+  // null: la persona no puede ver el desempeño de empleados.
+  empleados: ReporteVentasEmpleado[] | null;
 };
 
 export type ProductosTabData = {
@@ -246,7 +327,7 @@ export type ClientesTabData = {
 };
 
 export type CreditoTabData = {
-  resumen: ReporteFinancieroResumen;
+  resumen: ReporteCreditoResumen;
   cuentasCobrar: ReporteCuentaCobrar[];
 };
 
@@ -265,24 +346,26 @@ export type CortesTabData = {
   detalle: ReporteCorteDetalle[];
 };
 
-export type ReporteTabData =
-  | VentasTabData
-  | ProductosTabData
-  | InventarioTabData
-  | ClientesTabData
-  | CreditoTabData
-  | ApartadosTabData
-  | FinancieroTabData
-  | CortesTabData;
+export type CuponesTabData = {
+  resumen: ReporteCuponesResumen;
+  detalle: ReporteCuponDetalle[];
+};
 
-export type ReporteExportable =
-  | "ventas"
-  | "productos"
-  | "inventario"
-  | "clientes"
-  | "credito"
-  | "apartados"
-  | "financiero"
-  | "cortes";
+// La pestaña viaja junto a sus datos: así nunca se dibujan los de otra.
+export type ReporteTabData =
+  | { tab: "ventas"; data: VentasTabData }
+  | { tab: "productos"; data: ProductosTabData }
+  | { tab: "inventario"; data: InventarioTabData }
+  | { tab: "clientes"; data: ClientesTabData }
+  | { tab: "credito"; data: CreditoTabData }
+  | { tab: "apartados"; data: ApartadosTabData }
+  | { tab: "financiero"; data: FinancieroTabData }
+  | { tab: "cortes"; data: CortesTabData }
+  | { tab: "cupones"; data: CuponesTabData }
+  | { tab: "exportaciones"; data: ReporteExportacion[] };
+
+export type ReporteTab = ReporteTabData["tab"];
+
+export type ReporteExportable = Exclude<ReporteTab, "exportaciones">;
 
 export type ReporteExportFormato = "pdf" | "excel";

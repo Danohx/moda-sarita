@@ -17,7 +17,6 @@ import { useSearchParams } from "react-router-dom";
 import type { Producto } from "@shared/api/productos.api";
 import { CatalogProductGrid } from "@web/features/catalog/components/CatalogProductGrid";
 import {
-  filterProductsByVariants,
   getCatalogOptions,
   getCatalogProducts,
   type CatalogOptions,
@@ -54,11 +53,7 @@ export function CatalogPage() {
     sizes: [],
     colors: [],
   });
-  const [matchingVariantProducts, setMatchingVariantProducts] = useState<
-    Set<string> | null
-  >(null);
   const [loading, setLoading] = useState(true);
-  const [filteringVariants, setFilteringVariants] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchText, setSearchText] = useState(searchParams.get("q") ?? "");
@@ -115,7 +110,7 @@ export function CatalogPage() {
     setLoading(true);
     setError(null);
 
-    getCatalogProducts({ q, categoryId })
+    getCatalogProducts({ q, categoryId, sizeId, colorId })
       .then((data) => {
         if (active) setProducts(data);
       })
@@ -133,33 +128,7 @@ export function CatalogPage() {
     return () => {
       active = false;
     };
-  }, [q, categoryId]);
-
-  useEffect(() => {
-    let active = true;
-
-    if (!sizeId && !colorId) {
-      setMatchingVariantProducts(null);
-      setFilteringVariants(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    setMatchingVariantProducts(null);
-    setFilteringVariants(true);
-    filterProductsByVariants(products, { sizeId, colorId })
-      .then((matches) => {
-        if (active) setMatchingVariantProducts(matches);
-      })
-      .finally(() => {
-        if (active) setFilteringVariants(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [products, sizeId, colorId]);
+  }, [q, categoryId, sizeId, colorId]);
 
   function updateFilter(key: string, value: string) {
     setSearchParams((current) => {
@@ -190,12 +159,6 @@ export function CatalogPage() {
       if (minPrice !== null && price < minPrice) return false;
       if (maxPrice !== null && price > maxPrice) return false;
       if (inStockOnly && stock <= 0) return false;
-      if (
-        matchingVariantProducts &&
-        !matchingVariantProducts.has(String(product.id))
-      ) {
-        return false;
-      }
 
       return true;
     });
@@ -211,7 +174,6 @@ export function CatalogPage() {
     minPrice,
     maxPrice,
     inStockOnly,
-    matchingVariantProducts,
     sort,
   ]);
 
@@ -442,11 +404,10 @@ export function CatalogPage() {
             <strong>{filteredProducts.length}</strong>
             <span>
               {filteredProducts.length === 1 ? "producto encontrado" : "productos encontrados"}
-              {filteringVariants ? " · validando variantes..." : ""}
             </span>
           </div>
 
-          {loading || filteringVariants ? (
+          {loading ? (
             <LoadingCards count={9} />
           ) : error ? (
             <div className={styles.stateCard} role="alert">
@@ -470,7 +431,7 @@ export function CatalogPage() {
             <CatalogProductGrid products={visibleProducts} />
           )}
 
-          {!loading && !filteringVariants && !error && filteredProducts.length > PAGE_SIZE && (
+          {!loading && !error && filteredProducts.length > PAGE_SIZE && (
             <nav className={styles.pagination} aria-label="Paginación del catálogo">
               <button
                 type="button"

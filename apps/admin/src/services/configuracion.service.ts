@@ -21,12 +21,13 @@ export type TicketParametroClave =
   | "ticket.politica_cambios"
   | "ticket.politica_apartado"
   | "ticket.ancho_mm"
-  | "ticket.mostrar_logo"
   | "ticket.mostrar_vendedor"
   | "ticket.mostrar_cliente";
 
 export type InventarioParametroClave =
   | "inventario.stock_minimo_general"
+  | "inventario.aplicar_stock_minimo_en_nuevos_productos"
+  | "inventario.motivo_obligatorio_ajuste"
   | "inventario.mostrar_alertas_bajo_stock"
   | "inventario.alertar_productos_sin_imagen"
   | "inventario.alertar_productos_sin_categoria";
@@ -44,13 +45,14 @@ const TICKET_KEYS: TicketParametroClave[] = [
   "ticket.politica_cambios",
   "ticket.politica_apartado",
   "ticket.ancho_mm",
-  "ticket.mostrar_logo",
   "ticket.mostrar_vendedor",
   "ticket.mostrar_cliente",
 ];
 
 const INVENTARIO_KEYS: InventarioParametroClave[] = [
   "inventario.stock_minimo_general",
+  "inventario.aplicar_stock_minimo_en_nuevos_productos",
+  "inventario.motivo_obligatorio_ajuste",
   "inventario.mostrar_alertas_bajo_stock",
   "inventario.alertar_productos_sin_imagen",
   "inventario.alertar_productos_sin_categoria",
@@ -74,6 +76,11 @@ export const configuracionService = {
   async updateMetodoPago(codigo: string, payload: PatchMetodoPagoPayload) {
     const response = await configuracionApi.updateMetodoPago(codigo, payload);
     return response.data;
+  },
+
+  async getParametros() {
+    const response = await configuracionApi.getParametrosAdmin();
+    return response.data ?? [];
   },
 
   async getTicketParams() {

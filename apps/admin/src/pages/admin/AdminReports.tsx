@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reportesApi } from "@shared/api/reportes.api";
 import { useAuth } from "@shared/context/AuthContext";
 import { canAccess } from "../../utils/permissions";
@@ -10,11 +10,13 @@ import {
   todayYmd,
 } from "@admin/utils/reportesFormat";
 import type {
+  ReporteExportFormato,
   ReporteFiltros,
   ReporteGroupBy,
+  ReporteOpcionesFiltros,
   ReporteResumenGeneral,
+  ReporteTab,
   ReporteTabData,
-  ReporteExportable,
 } from "@admin/types/reportes.types";
 import VentasTab from "@admin/components/components/reportes/VentasTab";
 import ProductosTab from "@admin/components/components/reportes/ProductosTab";
@@ -24,27 +26,12 @@ import CreditoTab from "@admin/components/components/reportes/CreditoTab";
 import ApartadosTab from "@admin/components/components/reportes/ApartadosTab";
 import FinancieroTab from "@admin/components/components/reportes/FinancieroTab";
 import CortesTab from "@admin/components/components/reportes/CortesTab";
-import type {
-  VentasTabData,
-  ProductosTabData,
-  InventarioTabData,
-  ClientesTabData,
-  CreditoTabData,
-  ApartadosTabData,
-  FinancieroTabData,
-  CortesTabData,
-} from "@admin/types/reportes.types";
+import CuponesTab from "@admin/components/components/reportes/CuponesTab";
+import ExportacionesTab from "@admin/components/components/reportes/ExportacionesTab";
+import ReporteFiltrosTab, {
+  type FiltrosTab,
+} from "@admin/components/components/reportes/ReporteFiltrosTab";
 import styles from "../../../styles/AdminReports.module.css";
-
-type ActiveTab =
-  | "ventas"
-  | "productos"
-  | "inventario"
-  | "clientes"
-  | "credito"
-  | "apartados"
-  | "financiero"
-  | "cortes";
 
 type PeriodPreset = "today" | "7d" | "15d" | "30d" | "month" | "year" | "custom";
 
@@ -58,11 +45,14 @@ const REPORT_PERMISSIONS = {
   apartados: ["reportes.apartados.view"],
   financiero: ["reportes.financiero.view"],
   cortes: ["reportes.cortes.view"],
+  cupones: ["reportes.marketing.view"],
+  exportaciones: ["reportes.exportaciones.view"],
+  empleados: ["reportes.empleados.view"],
   export: ["reportes.export"],
 } as const;
 
 type ReportTabConfig = {
-  id: ActiveTab;
+  id: ReporteTab;
   label: string;
   permissions: readonly string[];
 };
@@ -96,6 +86,12 @@ const TABS: ReportTabConfig[] = [
     permissions: REPORT_PERMISSIONS.financiero,
   },
   { id: "cortes", label: "Cortes", permissions: REPORT_PERMISSIONS.cortes },
+  { id: "cupones", label: "Cupones", permissions: REPORT_PERMISSIONS.cupones },
+  {
+    id: "exportaciones",
+    label: "Exportaciones",
+    permissions: REPORT_PERMISSIONS.exportaciones,
+  },
 ];
 
 const PERIODS: { id: PeriodPreset; label: string }[] = [
@@ -114,10 +110,30 @@ function parseGroupBy(value: string): ReporteGroupBy {
   return "day";
 }
 
-function firstDayOfMonthYmd() {
-  const date = new Date();
-  date.setDate(1);
-  return date.toISOString().slice(0, 10);
+// Filas que se piden a la API para las tablas (su máximo).
+const LIMITE_TABLA = 200;
+
+// Solo se envían los filtros que usa cada pestaña.
+const FILTROS_POR_TAB: Partial<Record<ReporteTab, (keyof FiltrosTab)[]>> = {
+  ventas: ["tipo", "vendedorId", "metodo"],
+  productos: ["categoriaId", "proveedorId"],
+  inventario: ["categoriaId", "proveedorId"],
+  apartados: ["estado"],
+};
+
+const SIN_OPCIONES: ReporteOpcionesFiltros = {
+  vendedores: [],
+  categorias: [],
+  proveedores: [],
+};
+
+function errorDePeriodo(from: string, to: string) {
+  if (!from || !to) return "Indica la fecha inicial y la final.";
+  if (from > to)
+    return "La fecha inicial no puede ser posterior a la fecha final.";
+  // Mientras se escribe el año, el navegador envía fechas como 0002-01-01.
+  if (from < "2000-01-01") return "Revisa el año de la fecha inicial.";
+  return null;
 }
 
 function applyPeriodPreset(
@@ -150,118 +166,76 @@ function applyPeriodPreset(
   }
 
   if (preset === "month") {
-    setFrom(firstDayOfMonthYmd());
+    setFrom(`${todayYmd().slice(0, 8)}01`);
     setTo(todayYmd());
     return;
   }
 
   if (preset === "year") {
-    const currentYear = new Date().getFullYear();
-    setFrom(`${currentYear}-01-01`);
+    setFrom(`${todayYmd().slice(0, 4)}-01-01`);
     setTo(todayYmd());
   }
 }
 
 async function getTabData(
-  activeTab: ActiveTab,
+  tab: ReporteTab,
   filters: ReporteFiltros,
+  verEmpleados: boolean,
 ): Promise<ReporteTabData> {
-  if (activeTab === "ventas") return reportesApi.getVentasTab(filters);
-  if (activeTab === "productos") return reportesApi.getProductosTab(filters);
-  if (activeTab === "inventario") return reportesApi.getInventarioTab(filters);
-  if (activeTab === "clientes") return reportesApi.getClientesTab(filters);
-  if (activeTab === "credito") return reportesApi.getCreditoTab(filters);
-  if (activeTab === "apartados") return reportesApi.getApartadosTab(filters);
-  if (activeTab === "financiero") return reportesApi.getFinancieroTab(filters);
-
-  return reportesApi.getCortesTab(filters);
-}
-
-function isVentasTabData(data: ReporteTabData | null): data is VentasTabData {
-  return (
-    data !== null &&
-    "resumen" in data &&
-    "tendencia" in data &&
-    "metodosPago" in data &&
-    "empleados" in data
-  );
-}
-
-function isProductosTabData(
-  data: ReporteTabData | null,
-): data is ProductosTabData {
-  return (
-    data !== null &&
-    "masVendidos" in data &&
-    "menosVendidos" in data &&
-    "sinVentas" in data
-  );
-}
-
-function isInventarioTabData(
-  data: ReporteTabData | null,
-): data is InventarioTabData {
-  return (
-    data !== null &&
-    "resumen" in data &&
-    "critico" in data &&
-    "movimientos" in data
-  );
-}
-
-function isClientesTabData(
-  data: ReporteTabData | null,
-): data is ClientesTabData {
-  return (
-    data !== null &&
-    "resumen" in data &&
-    "tendencia" in data &&
-    "frecuentes" in data
-  );
-}
-
-function isCreditoTabData(data: ReporteTabData | null): data is CreditoTabData {
-  return data !== null && "resumen" in data && "cuentasCobrar" in data;
-}
-
-function isApartadosTabData(
-  data: ReporteTabData | null,
-): data is ApartadosTabData {
-  return data !== null && "resumen" in data && "detalle" in data;
-}
-
-function isFinancieroTabData(
-  data: ReporteTabData | null,
-): data is FinancieroTabData {
-  return data !== null && "resumen" in data && "metodosPago" in data;
-}
-
-function isCortesTabData(data: ReporteTabData | null): data is CortesTabData {
-  return data !== null && "resumen" in data && "detalle" in data;
-}
-
-function getReporteExportable(tab: ActiveTab): ReporteExportable {
-  return tab;
+  switch (tab) {
+    case "ventas":
+      return {
+        tab,
+        data: await reportesApi.getVentasTab(filters, verEmpleados),
+      };
+    case "productos":
+      return { tab, data: await reportesApi.getProductosTab(filters) };
+    case "inventario":
+      return { tab, data: await reportesApi.getInventarioTab(filters) };
+    case "clientes":
+      return { tab, data: await reportesApi.getClientesTab(filters) };
+    case "credito":
+      return { tab, data: await reportesApi.getCreditoTab(filters) };
+    case "apartados":
+      return { tab, data: await reportesApi.getApartadosTab(filters) };
+    case "financiero":
+      return { tab, data: await reportesApi.getFinancieroTab(filters) };
+    case "cortes":
+      return { tab, data: await reportesApi.getCortesTab(filters) };
+    case "cupones":
+      return { tab, data: await reportesApi.getCuponesTab(filters) };
+    case "exportaciones":
+      return { tab, data: await reportesApi.getExportaciones(filters) };
+  }
 }
 
 export default function AdminReportes() {
   const { user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("ventas");
+  const [activeTab, setActiveTab] = useState<ReporteTab>("ventas");
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("30d");
-  const [from, setFrom] = useState(addDaysYmd(-30));
+  const [from, setFrom] = useState(addDaysYmd(-29));
   const [to, setTo] = useState(todayYmd());
   const [groupBy, setGroupBy] = useState<ReporteGroupBy>("day");
+
+  const [filtrosTab, setFiltrosTab] = useState<FiltrosTab>({});
+  const [opciones, setOpciones] =
+    useState<ReporteOpcionesFiltros>(SIN_OPCIONES);
 
   const [loading, setLoading] = useState(false);
   const [resumen, setResumen] = useState<ReporteResumenGeneral | null>(null);
   const [tabData, setTabData] = useState<ReporteTabData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [exporting, setExporting] = useState<"pdf" | "excel" | null>(null);
+  const [exporting, setExporting] = useState<ReporteExportFormato | null>(null);
+  const consulta = useRef(0);
 
   const canViewResumen = canAccess(user, {
     permissions: REPORT_PERMISSIONS.resumen,
+  });
+
+  const canViewEmpleados = canAccess(user, {
+    permissions: REPORT_PERMISSIONS.empleados,
   });
 
   const canExportReports = canAccess(user, {
@@ -274,7 +248,7 @@ export default function AdminReportes() {
     );
   }, [user]);
 
-  const effectiveActiveTab = useMemo<ActiveTab | null>(() => {
+  const effectiveActiveTab = useMemo<ReporteTab | null>(() => {
     if (visibleTabs.some((tab) => tab.id === activeTab)) {
       return activeTab;
     }
@@ -286,54 +260,80 @@ export default function AdminReportes() {
     visibleTabs.find((tab) => tab.id === effectiveActiveTab)?.label ??
     "Sin acceso";
 
-  const filters = useMemo<ReporteFiltros>(
-    () => ({
-      from,
-      to,
-      groupBy,
-      limit: 20,
-      offset: 0,
-    }),
-    [from, to, groupBy],
-  );
+  const errorPeriodo = errorDePeriodo(from, to);
 
-  const loadAll = useCallback(async () => {
-    if (from > to) {
-      setError("La fecha inicial no puede ser posterior a la fecha final.");
-      setResumen(null);
-      setTabData(null);
-      return;
-    }
+  const filters = useMemo<ReporteFiltros>(() => {
+    const propios = Object.fromEntries(
+      (effectiveActiveTab
+        ? (FILTROS_POR_TAB[effectiveActiveTab] ?? [])
+        : []
+      ).map((clave) => [clave, filtrosTab[clave]]),
+    );
+    return { from, to, groupBy, limit: LIMITE_TABLA, ...propios };
+  }, [effectiveActiveTab, filtrosTab, from, groupBy, to]);
 
-    if (!canViewResumen && !effectiveActiveTab) {
-      setResumen(null);
-      setTabData(null);
-      return;
-    }
+  // Si se cambia de pestaña o periodo antes de que responda, la respuesta
+  // anterior se descarta.
+  const loadTab = useCallback(async () => {
+    if (errorPeriodo || !effectiveActiveTab) return;
+    const id = ++consulta.current;
 
     try {
       setLoading(true);
       setError(null);
-
-      const [resumenResponse, tabResponse] = await Promise.all([
-        canViewResumen
-          ? reportesApi.getResumen(filters)
-          : Promise.resolve(null),
-        effectiveActiveTab
-          ? getTabData(effectiveActiveTab, filters)
-          : Promise.resolve(null),
-      ]);
-
-      setResumen(resumenResponse);
-      setTabData(tabResponse);
+      const data = await getTabData(
+        effectiveActiveTab,
+        filters,
+        canViewEmpleados,
+      );
+      if (id === consulta.current) setTabData(data);
     } catch (err) {
+      if (id !== consulta.current) return;
       setError(err instanceof Error ? err.message : "Error cargando reportes");
-      setResumen(null);
       setTabData(null);
     } finally {
-      setLoading(false);
+      if (id === consulta.current) setLoading(false);
     }
-  }, [canViewResumen, effectiveActiveTab, filters, from, to]);
+  }, [canViewEmpleados, effectiveActiveTab, errorPeriodo, filters]);
+
+  const loadResumen = useCallback(async () => {
+    if (errorPeriodo || !canViewResumen) return null;
+    return reportesApi.getResumen({ from, to, groupBy: "day" });
+  }, [canViewResumen, errorPeriodo, from, to]);
+
+  useEffect(() => {
+    void loadTab();
+  }, [loadTab]);
+
+  useEffect(() => {
+    let vigente = true;
+    loadResumen()
+      .then((data) => vigente && setResumen(data))
+      .catch(() => vigente && setResumen(null));
+    return () => {
+      vigente = false;
+    };
+  }, [loadResumen]);
+
+  useEffect(() => {
+    let vigente = true;
+    reportesApi
+      .getOpcionesFiltros()
+      .then((data) => vigente && setOpciones(data))
+      // Sin opciones se puede consultar igual, solo que sin esos filtros.
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, []);
+
+  async function handleActualizar() {
+    const [nuevo] = await Promise.all([
+      loadResumen().catch(() => null),
+      loadTab(),
+    ]);
+    setResumen(nuevo);
+  }
 
   function handlePeriodChange(preset: PeriodPreset) {
     setPeriodPreset(preset);
@@ -343,99 +343,63 @@ export default function AdminReportes() {
     }
   }
 
-  async function handleExportPdf() {
-    if (from > to) {
-      setError("Corrige el rango de fechas antes de exportar.");
-      return;
-    }
-
-    if (!canExportReports || !effectiveActiveTab) {
-      setError("No tienes permiso para exportar reportes.");
-      return;
-    }
+  async function handleExport(formato: ReporteExportFormato) {
+    if (!effectiveActiveTab || effectiveActiveTab === "exportaciones") return;
 
     try {
-      setExporting("pdf");
-      await reportesApi.exportPdf(
-        getReporteExportable(effectiveActiveTab),
-        filters,
-      );
+      setExporting(formato);
+      setError(null);
+      await reportesApi.exportar(formato, effectiveActiveTab, filters);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error exportando PDF");
+      setError(
+        err instanceof Error ? err.message : "Error exportando el reporte",
+      );
     } finally {
       setExporting(null);
     }
   }
-
-  async function handleExportExcel() {
-    if (from > to) {
-      setError("Corrige el rango de fechas antes de exportar.");
-      return;
-    }
-
-    if (!canExportReports || !effectiveActiveTab) {
-      setError("No tienes permiso para exportar reportes.");
-      return;
-    }
-
-    try {
-      setExporting("excel");
-      await reportesApi.exportExcel(
-        getReporteExportable(effectiveActiveTab),
-        filters,
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error exportando Excel");
-    } finally {
-      setExporting(null);
-    }
-  }
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
 
   const summaryCards = useMemo(
     () =>
       [
         {
           title: "Ventas totales",
-          value: formatMoney(resumen?.ventas_totales),
+          value: resumen ? formatMoney(resumen.ventas_totales) : "—",
           helper: "Total vendido en el periodo",
           icon: "VT",
           permissions: REPORT_PERMISSIONS.ventas,
         },
         {
           title: "Ingresos confirmados",
-          value: formatMoney(resumen?.ingresos_confirmados),
-          helper: "Pagos confirmados",
+          value: resumen ? formatMoney(resumen.ingresos_confirmados) : "—",
+          helper: "Pagos menos reembolsos",
           icon: "IC",
           permissions: REPORT_PERMISSIONS.financiero,
         },
         {
           title: "Ticket promedio",
-          value: formatMoney(resumen?.ticket_promedio),
+          value: resumen ? formatMoney(resumen.ticket_promedio) : "—",
           helper: "Promedio por venta",
           icon: "TP",
           permissions: REPORT_PERMISSIONS.ventas,
         },
         {
           title: "Productos vendidos",
-          value: formatNumber(resumen?.productos_vendidos),
+          value: resumen ? formatNumber(resumen.productos_vendidos) : "—",
           helper: "Unidades vendidas",
           icon: "PV",
           permissions: REPORT_PERMISSIONS.productos,
         },
         {
           title: "Bajo stock",
-          value: formatNumber(resumen?.productos_bajo_stock),
-          helper: "Productos/variantes críticas",
+          value: resumen ? formatNumber(resumen.productos_bajo_stock) : "—",
+          helper: "Variantes por resurtir",
           icon: "BS",
           permissions: REPORT_PERMISSIONS.inventario,
         },
         {
           title: "Cuentas por cobrar",
-          value: formatMoney(resumen?.saldo_deudor_total),
+          value: resumen ? formatMoney(resumen.saldo_deudor_total) : "—",
           helper: "Saldo pendiente de clientes",
           icon: "CC",
           permissions: REPORT_PERMISSIONS.credito,
@@ -443,6 +407,10 @@ export default function AdminReportes() {
       ].filter((card) => canAccess(user, { permissions: card.permissions })),
     [resumen, user],
   );
+
+  // También mientras llegan los datos de la pestaña recién elegida.
+  const cargando =
+    loading || (!error && !errorPeriodo && tabData?.tab !== effectiveActiveTab);
 
   return (
     <main className={styles.reports}>
@@ -456,8 +424,8 @@ export default function AdminReportes() {
 
         <button
           type="button"
-          onClick={() => void loadAll()}
-          disabled={loading}
+          onClick={() => void handleActualizar()}
+          disabled={loading || errorPeriodo !== null}
           className={styles.primaryAction}
         >
           {loading ? "Cargando..." : "Actualizar"}
@@ -511,44 +479,64 @@ export default function AdminReportes() {
             />
           </label>
 
-          <label className={styles.filterField}>
-            <span className={styles.filterLabel}>Agrupar</span>
-            <select
-              className={styles.select}
-              value={groupBy}
-              onChange={(event) => setGroupBy(parseGroupBy(event.target.value))}
-            >
-              <option value="day">Día</option>
-              <option value="week">Semana</option>
-              <option value="month">Mes</option>
-            </select>
-          </label>
+          {effectiveActiveTab === "ventas" ||
+          effectiveActiveTab === "clientes" ? (
+            <label className={styles.filterField}>
+              <span className={styles.filterLabel}>Agrupar</span>
+              <select
+                className={styles.select}
+                value={groupBy}
+                onChange={(event) => setGroupBy(parseGroupBy(event.target.value))}
+              >
+                <option value="day">Día</option>
+                <option value="week">Semana</option>
+                <option value="month">Mes</option>
+              </select>
+            </label>
+          ) : null}
+
+          {effectiveActiveTab ? (
+            <ReporteFiltrosTab
+              campos={FILTROS_POR_TAB[effectiveActiveTab] ?? []}
+              valores={filtrosTab}
+              opciones={opciones}
+              onChange={(cambio) =>
+                setFiltrosTab((actual) => ({ ...actual, ...cambio }))
+              }
+            />
+          ) : null}
         </div>
 
-        {canExportReports && effectiveActiveTab ? (
+        {canExportReports &&
+        effectiveActiveTab &&
+        effectiveActiveTab !== "exportaciones" ? (
           <div className={styles.exportButtons}>
             <button
               type="button"
               className={styles.exportBtn}
-              onClick={() => void handleExportPdf()}
-              disabled={exporting !== null}
+              onClick={() => void handleExport("pdf")}
+              disabled={exporting !== null || errorPeriodo !== null}
             >
-              {exporting === "pdf" ? "Generando PDF..." : "PDF"}
+              {exporting === "pdf" ? "Generando PDF..." : "Exportar PDF"}
             </button>
 
             <button
               type="button"
               className={styles.exportBtn}
-              onClick={() => void handleExportExcel()}
-              disabled={exporting !== null}
+              onClick={() => void handleExport("excel")}
+              disabled={exporting !== null || errorPeriodo !== null}
             >
-              {exporting === "excel" ? "Generando Excel..." : "Excel"}
+              {exporting === "excel" ? "Generando Excel..." : "Exportar Excel"}
             </button>
           </div>
         ) : null}
       </section>
 
-      {error ? <section className={styles.errorBox}>{error}</section> : null}
+      {errorPeriodo || error ? (
+        <section className={styles.errorBox} role="alert">
+          {errorPeriodo ?? error}
+        </section>
+      ) : null}
 
       {canViewResumen && summaryCards.length > 0 ? (
         <section className={styles.summaryGrid}>
@@ -596,57 +584,71 @@ export default function AdminReportes() {
           <div className={styles.contentBody}>
             {effectiveActiveTab === "ventas" ? (
               <VentasTab
-                data={isVentasTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "ventas" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "productos" ? (
               <ProductosTab
-                data={isProductosTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "productos" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "inventario" ? (
               <InventarioTab
-                data={isInventarioTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "inventario" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "clientes" ? (
               <ClientesTab
-                data={isClientesTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "clientes" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "credito" ? (
               <CreditoTab
-                data={isCreditoTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "credito" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "apartados" ? (
               <ApartadosTab
-                data={isApartadosTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "apartados" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "financiero" ? (
               <FinancieroTab
-                data={isFinancieroTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "financiero" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
 
             {effectiveActiveTab === "cortes" ? (
               <CortesTab
-                data={isCortesTabData(tabData) ? tabData : null}
-                loading={loading}
+                data={tabData?.tab === "cortes" ? tabData.data : null}
+                loading={cargando}
+              />
+            ) : null}
+
+            {effectiveActiveTab === "cupones" ? (
+              <CuponesTab
+                data={tabData?.tab === "cupones" ? tabData.data : null}
+                loading={cargando}
+              />
+            ) : null}
+
+            {effectiveActiveTab === "exportaciones" ? (
+              <ExportacionesTab
+                data={tabData?.tab === "exportaciones" ? tabData.data : null}
+                loading={cargando}
               />
             ) : null}
           </div>

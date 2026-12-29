@@ -3,7 +3,13 @@ import type {
   ReporteApartadoDetalle,
   ReporteValor,
 } from "@admin/types/reportes.types";
-import { formatMoney, formatNumber } from "@admin/utils/reportesFormat";
+import {
+  formatFecha,
+  formatMoney,
+  formatNumber,
+  todayYmd,
+} from "@admin/utils/reportesFormat";
+import TablaPaginada from "./TablaPaginada";
 import styles from "../../../../styles/components/reportes/ApartadosTab.module.css";
 
 type ApartadosTabProps = {
@@ -27,36 +33,10 @@ function getInitials(name: string | null): string {
   return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "Sin fecha";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-}
-
 function getDaysUntil(dateValue: string | null): number | null {
   if (!dateValue) return null;
-
-  const today = new Date();
-  const target = new Date(`${dateValue.slice(0, 10)}T00:00:00`);
-
-  if (Number.isNaN(target.getTime())) {
-    return null;
-  }
-
-  today.setHours(0, 0, 0, 0);
-
-  const diffMs = target.getTime() - today.getTime();
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const days = (Date.parse(dateValue) - Date.parse(todayYmd())) / 86_400_000;
+  return Number.isNaN(days) ? null : Math.round(days);
 }
 
 function getEstadoBadge(estado: string): {
@@ -212,93 +192,97 @@ function ApartadosDetalleTable({
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Folio</th>
-            <th>Estado</th>
-            <th>Total</th>
-            <th>Pagado</th>
-            <th>Pendiente</th>
-            <th>Avance</th>
-            <th>Fecha límite</th>
-            <th>Vencimiento</th>
-            <th>Creado</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {apartados.map((apartado) => {
-            const estadoBadge = getEstadoBadge(apartado.estado);
-            const vencimiento = getVencimientoInfo(apartado);
-            const pagoPorcentaje = getPagoPorcentaje(apartado);
-
-            return (
-              <tr key={apartado.pedido_id}>
-                <td>
-                  <div className={styles.clientCell}>
-                    <div className={styles.avatar}>
-                      {getInitials(apartado.cliente)}
-                    </div>
-
-                    <div>
-                      <span className={styles.clientName}>
-                        {apartado.cliente ?? "Cliente no registrado"}
-                      </span>
-                      <span className={styles.clientMeta}>
-                        {apartado.telefono ?? "Sin teléfono"}
-                      </span>
-                    </div>
-                  </div>
-                </td>
-
-                <td className={styles.tableStrong}>#{apartado.folio}</td>
-
-                <td>
-                  <span className={estadoBadge.className}>
-                    {estadoBadge.label}
-                  </span>
-                </td>
-
-                <td className={styles.tableStrong}>
-                  {formatMoney(apartado.total)}
-                </td>
-
-                <td className={styles.paidText}>
-                  {formatMoney(apartado.total_pagado)}
-                </td>
-
-                <td className={styles.pendingText}>
-                  {formatMoney(apartado.saldo_pendiente)}
-                </td>
-
-                <td className={styles.progressCell}>
-                  <div className={styles.progressTrack}>
-                    <div
-                      className={styles.progressBar}
-                      style={{ width: `${pagoPorcentaje}%` }}
-                    />
-                  </div>
-
-                  <div className={styles.progressMeta}>
-                    <span>{pagoPorcentaje.toFixed(1)}%</span>
-                    <span>{formatMoney(apartado.total_pagado)}</span>
-                  </div>
-                </td>
-
-                <td>{formatDate(apartado.fecha_limite_apartado)}</td>
-
-                <td className={vencimiento.className}>{vencimiento.label}</td>
-
-                <td>{formatDate(apartado.fecha_creacion)}</td>
+    <TablaPaginada filas={apartados}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Folio</th>
+                <th>Estado</th>
+                <th>Total</th>
+                <th>Pagado</th>
+                <th>Pendiente</th>
+                <th>Avance</th>
+                <th>Fecha límite</th>
+                <th>Vencimiento</th>
+                <th>Creado</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+
+            <tbody>
+              {visibles.map((apartado) => {
+                const estadoBadge = getEstadoBadge(apartado.estado);
+                const vencimiento = getVencimientoInfo(apartado);
+                const pagoPorcentaje = getPagoPorcentaje(apartado);
+
+                return (
+                  <tr key={apartado.pedido_id}>
+                    <td>
+                      <div className={styles.clientCell}>
+                        <div className={styles.avatar}>
+                          {getInitials(apartado.cliente)}
+                        </div>
+
+                        <div>
+                          <span className={styles.clientName}>
+                            {apartado.cliente ?? "Cliente no registrado"}
+                          </span>
+                          <span className={styles.clientMeta}>
+                            {apartado.telefono ?? "Sin teléfono"}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className={styles.tableStrong}>#{apartado.folio}</td>
+
+                    <td>
+                      <span className={estadoBadge.className}>
+                        {estadoBadge.label}
+                      </span>
+                    </td>
+
+                    <td className={styles.tableStrong}>
+                      {formatMoney(apartado.total)}
+                    </td>
+
+                    <td className={styles.paidText}>
+                      {formatMoney(apartado.total_pagado)}
+                    </td>
+
+                    <td className={styles.pendingText}>
+                      {formatMoney(apartado.saldo_pendiente)}
+                    </td>
+
+                    <td className={styles.progressCell}>
+                      <div className={styles.progressTrack}>
+                        <div
+                          className={styles.progressBar}
+                          style={{ width: `${pagoPorcentaje}%` }}
+                        />
+                      </div>
+
+                      <div className={styles.progressMeta}>
+                        <span>{pagoPorcentaje.toFixed(1)}%</span>
+                        <span>{formatMoney(apartado.total_pagado)}</span>
+                      </div>
+                    </td>
+
+                    <td>{formatFecha(apartado.fecha_limite_apartado)}</td>
+
+                    <td className={vencimiento.className}>{vencimiento.label}</td>
+
+                    <td>{formatFecha(apartado.fecha_creacion)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 
@@ -317,12 +301,6 @@ export default function ApartadosTab({ data, loading }: ApartadosTabProps) {
 
   const resumen = data.resumen;
 
-  const totalApartados =
-    toNumber(resumen.apartados_activos) +
-    toNumber(resumen.apartados_liquidados) +
-    toNumber(resumen.apartados_cancelados) +
-    toNumber(resumen.apartados_vencidos);
-
   const porcentajeCobrado =
     toNumber(resumen.total_apartado) > 0
       ? (toNumber(resumen.total_pagado) / toNumber(resumen.total_apartado)) *
@@ -335,43 +313,43 @@ export default function ApartadosTab({ data, loading }: ApartadosTabProps) {
         <ApartadoMetricCard
           label="Apartados activos"
           value={formatNumber(resumen.apartados_activos)}
-          helper="Apartados vigentes"
+          helper="Vigentes hoy"
         />
 
         <ApartadoMetricCard
           label="Liquidados"
           value={formatNumber(resumen.apartados_liquidados)}
-          helper="Apartados pagados completamente"
+          helper="Pagados por completo en el periodo"
         />
 
         <ApartadoMetricCard
           label="Cancelados"
           value={formatNumber(resumen.apartados_cancelados)}
-          helper="Apartados cancelados"
+          helper="Cancelados en el periodo"
         />
 
         <ApartadoMetricCard
           label="Vencidos"
           value={formatNumber(resumen.apartados_vencidos)}
-          helper="Apartados fuera de fecha límite"
+          helper="Vencidos en el periodo"
         />
 
         <ApartadoMetricCard
           label="Total apartado"
           value={formatMoney(resumen.total_apartado)}
-          helper="Monto total de apartados"
+          helper="Apartados creados en el periodo"
         />
 
         <ApartadoMetricCard
           label="Total pagado"
           value={formatMoney(resumen.total_pagado)}
-          helper="Abonos confirmados"
+          helper="Cobrado de los creados en el periodo"
         />
 
         <ApartadoMetricCard
           label="Saldo pendiente"
           value={formatMoney(resumen.saldo_pendiente)}
-          helper="Monto pendiente por cobrar"
+          helper="Por cobrar de los activos hoy"
         />
 
         <ApartadoMetricCard
@@ -385,15 +363,15 @@ export default function ApartadosTab({ data, loading }: ApartadosTabProps) {
         <header className={styles.cardHeader}>
           <h3 className={styles.cardTitle}>Resumen de apartados</h3>
           <p className={styles.cardSubtitle}>
-            Estado general de los apartados y saldos pendientes.
+            Lo creado en el periodo y el saldo pendiente de hoy.
           </p>
         </header>
 
         <div className={styles.cardBody}>
           <div className={styles.summaryStrip}>
             <SummaryItem
-              label="Total registros"
-              value={formatNumber(totalApartados)}
+              label="Creados en el periodo"
+              value={formatNumber(resumen.apartados_creados)}
             />
 
             <SummaryItem

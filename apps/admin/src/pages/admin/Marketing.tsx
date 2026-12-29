@@ -1,7 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "../../../styles/Marketing.module.css";
 import { useAuth } from "@shared/context/AuthContext";
 import { canAccess } from "../../utils/permissions";
+import { htmlATexto, textoAHtml } from "../../utils/textoHtml";
+import { dia, formatDate } from "../../utils/fechasMarketing";
+import { CampanasTab } from "../../components/components/marketing/CampanasTab";
+import { ReglasSegmento } from "../../components/components/marketing/ReglasSegmento";
 import {
   cambiarEstadoCuponMarketing,
   cambiarEstadoSuscripcionMarketing,
@@ -18,16 +22,16 @@ import {
   guardarPlantillaMarketing,
   guardarSegmentoMarketing,
   guardarSuscripcionMarketing,
-  type AplicaCupon,
   type CanalCupon,
   type CuponMarketing,
   type PlantillaEmailMarketing,
+  type ReglasSegmento as Reglas,
   type SegmentoMarketing,
   type SuscripcionMarketing,
   type TipoPlantilla,
 } from "../../services/marketing.service";
 
-type Tab = "suscriptores" | "cupones" | "segmentos" | "plantillas";
+type Tab = "campanas" | "suscriptores" | "cupones" | "segmentos" | "plantillas";
 type AlertState = { type: "success" | "error"; message: string } | null;
 
 type MarketingTabConfig = {
@@ -38,6 +42,9 @@ type MarketingTabConfig = {
 };
 
 const PERMS = {
+  campanasView: "marketing.campanas.view",
+  campanasManage: "marketing.campanas.manage",
+  campanasSend: "marketing.campanas.send",
   suscripcionesView: "marketing.suscripciones.view",
   suscripcionesManage: "marketing.suscripciones.manage",
   cuponesView: "marketing.cupones.view",
@@ -49,10 +56,20 @@ const PERMS = {
   plantillasTestSend: "marketing.plantillas.test_send",
 } as const;
 
-const today = new Date().toISOString().slice(0, 10);
-const nextMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-  .toISOString()
-  .slice(0, 10);
+const REGLAS_VACIAS: Reglas = {
+  tipo: "reglas",
+  compras: "TODAS",
+  compro_en_dias: null,
+  sin_comprar_dias: null,
+  gasto_minimo: null,
+  alta_en_dias: null,
+};
+
+const leerReglas = (criterios: Record<string, unknown>): Reglas =>
+  criterios.tipo === "reglas" ? { ...REGLAS_VACIAS, ...criterios } : REGLAS_VACIAS;
+
+const mensaje = (error: unknown, respaldo: string) =>
+  error instanceof Error && error.message ? error.message : respaldo;
 
 const emptySuscriptor = {
   email: "",
@@ -69,11 +86,10 @@ const emptyCupon = {
   tipo_descuento: "PORCENTAJE",
   valor: 10,
   monto_minimo_compra: 0,
-  fecha_inicio: today,
-  fecha_fin: nextMonth,
+  fecha_inicio: dia(),
+  fecha_fin: dia(30),
   activo: true,
   canal: "AMBOS" as CanalCupon,
-  aplica_a: "PEDIDO" as AplicaCupon,
   uso_maximo: "",
   uso_maximo_por_cliente: "",
   acumulable: false,
@@ -83,6 +99,7 @@ const emptyCupon = {
 const emptySegmento = {
   nombre: "",
   descripcion: "",
+  reglas: REGLAS_VACIAS,
   activo: true,
 };
 
@@ -97,31 +114,12 @@ const emptyPlantilla = {
   activo: true,
 };
 
-function textToHtml(value: string) {
-  const safe = value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-
-  return safe
-    .trim()
-    .split(/\n{2,}/)
-    .map((paragraph) => `<p>${paragraph.replaceAll("\n", "<br />")}</p>`)
-    .join("");
-}
-
-function formatDate(value?: string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" }).format(date);
-}
-
 export default function Marketing() {
   const { user } = useAuth();
 
+  const canViewCampanas = canAccess(user, { permissions: PERMS.campanasView });
+  const canManageCampanas = canAccess(user, { permissions: PERMS.campanasManage });
+  const canSendCampanas = canAccess(user, { permissions: PERMS.campanasSend });
   const canViewSuscripciones = canAccess(user, { permissions: PERMS.suscripcionesView });
   const canManageSuscripciones = canAccess(user, { permissions: PERMS.suscripcionesManage });
   const canViewCupones = canAccess(user, { permissions: PERMS.cuponesView });
@@ -149,7 +147,7 @@ export default function Marketing() {
       {
         key: "segmentos",
         label: "Segmentos",
-        description: "Agrupaciones para futuras campañas y avisos.",
+        description: "Reglas que definen a quién se le escribe.",
         canView: canViewSegmentos,
       },
       {
@@ -158,8 +156,14 @@ export default function Marketing() {
         description: "Contenido de correo y envíos de prueba.",
         canView: canViewPlantillas,
       },
+      {
+        key: "campanas",
+        label: "Campañas",
+        description: "Envíos a la audiencia y sus resultados.",
+        canView: canViewCampanas,
+      },
     ],
-    [canViewCupones, canViewPlantillas, canViewSegmentos, canViewSuscripciones],
+    [canViewCampanas, canViewCupones, canViewPlantillas, canViewSegmentos, canViewSuscripciones],
   );
 
   const visibleTabs = useMemo(() => tabs.filter((item) => item.canView), [tabs]);
@@ -173,6 +177,10 @@ export default function Marketing() {
   const [saving, setSaving] = useState(false);
 
   const [suscriptores, setSuscriptores] = useState<SuscripcionMarketing[]>([]);
+  const [totalSuscriptores, setTotalSuscriptores] = useState(0);
+  const [activos, setActivos] = useState(0);
+  const [busqueda, setBusqueda] = useState("");
+  const ultimaPeticion = useRef(0);
   const [cupones, setCupones] = useState<CuponMarketing[]>([]);
   const [segmentos, setSegmentos] = useState<SegmentoMarketing[]>([]);
   const [plantillas, setPlantillas] = useState<PlantillaEmailMarketing[]>([]);
@@ -182,7 +190,7 @@ export default function Marketing() {
   const [segmentoForm, setSegmentoForm] = useState(emptySegmento);
   const [plantillaForm, setPlantillaForm] = useState(emptyPlantilla);
 
-  const [editingSuscriptorId, setEditingSuscriptorId] = useState<string | null>(null);
+  const [editingSuscriptorId, setEditingSuscriptorId] = useState<number | null>(null);
   const [editingCuponId, setEditingCuponId] = useState<string | null>(null);
   const [editingSegmentoId, setEditingSegmentoId] = useState<string | null>(null);
   const [editingPlantillaId, setEditingPlantillaId] = useState<string | null>(null);
@@ -192,22 +200,26 @@ export default function Marketing() {
 
   const stats = useMemo(
     () => ({
-      suscriptoresActivos: suscriptores.filter(
-        (item) => item.estado === "ACTIVO" && item.acepta_marketing,
-      ).length,
-      cuponesActivos: cupones.filter((item) => item.activo).length,
+      cuponesActivos: cupones.filter((item) => item.estado_calculado === "ACTIVO").length,
       segmentosActivos: segmentos.filter((item) => item.activo).length,
       plantillasActivas: plantillas.filter((item) => item.activo).length,
     }),
-    [cupones, plantillas, segmentos, suscriptores],
+    [cupones, plantillas, segmentos],
   );
 
-  function success(message: string) {
-    setAlert({ type: "success", message });
-  }
+  const success = useCallback((message: string) => setAlert({ type: "success", message }), []);
+  const fail = useCallback((message: string) => setAlert({ type: "error", message }), []);
 
-  function fail(message: string) {
-    setAlert({ type: "error", message });
+  async function cargarSuscriptores(offset = 0, q = busqueda) {
+    const peticion = ++ultimaPeticion.current;
+    try {
+      const { items, total } = await getSuscripcionesMarketing({ q: q.trim(), offset });
+      if (peticion !== ultimaPeticion.current) return;
+      setSuscriptores((prev) => (offset ? [...prev, ...items] : items));
+      setTotalSuscriptores(total);
+    } catch (error) {
+      fail(mensaje(error, "No se pudieron cargar los suscriptores."));
+    }
   }
 
   async function loadAll() {
@@ -215,15 +227,16 @@ export default function Marketing() {
     setAlert(null);
 
     try {
-      const [suscripcionesResult, cuponesResult, segmentosResult, plantillasResult] =
+      const [, activosResult, cuponesResult, segmentosResult, plantillasResult] =
         await Promise.all([
-          canViewSuscripciones ? getSuscripcionesMarketing() : Promise.resolve([]),
+          canViewSuscripciones ? cargarSuscriptores() : Promise.resolve(),
+          canViewSuscripciones ? getSuscripcionesMarketing({ estado: "ACTIVO", limit: 1 }) : Promise.resolve({ total: 0 }),
           canViewCupones ? getCuponesMarketing() : Promise.resolve([]),
           canViewSegmentos ? getSegmentosMarketing() : Promise.resolve([]),
           canViewPlantillas ? getPlantillasMarketing() : Promise.resolve([]),
         ]);
 
-      setSuscriptores(suscripcionesResult);
+      setActivos(activosResult.total);
       setCupones(cuponesResult);
       setSegmentos(segmentosResult);
       setPlantillas(plantillasResult);
@@ -272,13 +285,15 @@ export default function Marketing() {
           notas_admin: suscriptorForm.notas_admin || null,
         });
         setSuscriptores((prev) => [created, ...prev]);
+        setTotalSuscriptores((n) => n + 1);
+        if (created.estado === "ACTIVO") setActivos((n) => n + 1);
         success("Suscriptor registrado correctamente.");
       }
       setSuscriptorForm(emptySuscriptor);
       setEditingSuscriptorId(null);
     } catch (error) {
       console.error(error);
-      fail("No se pudo guardar el suscriptor. Verifica que el correo no esté duplicado.");
+      fail(mensaje(error, "No se pudo guardar el suscriptor."));
     } finally {
       setSaving(false);
     }
@@ -297,6 +312,10 @@ export default function Marketing() {
 
   async function toggleSuscriptor(item: SuscripcionMarketing) {
     if (!canManageSuscripciones) return fail("No tienes permiso para cambiar suscripciones.");
+    if (
+      item.estado !== "ACTIVO" &&
+      !window.confirm(`${item.email} dejó de recibir correos. ¿Confirmas que pidió recibirlos otra vez?`)
+    ) return;
     setSaving(true);
     try {
       const next = item.estado === "ACTIVO" ? "BAJA" : "ACTIVO";
@@ -306,10 +325,11 @@ export default function Marketing() {
         next === "BAJA" ? "Cambio realizado desde panel administrativo" : null,
       );
       setSuscriptores((prev) => prev.map((row) => (row.id === updated.id ? updated : row)));
+      setActivos((n) => n + (next === "ACTIVO" ? 1 : -1));
       success(next === "ACTIVO" ? "Suscripción reactivada." : "Suscripción dada de baja.");
     } catch (error) {
       console.error(error);
-      fail("No se pudo cambiar el estado del suscriptor.");
+      fail(mensaje(error, "No se pudo cambiar el estado del suscriptor."));
     } finally {
       setSaving(false);
     }
@@ -336,7 +356,6 @@ export default function Marketing() {
         fecha_inicio: cuponForm.fecha_inicio,
         fecha_fin: cuponForm.fecha_fin,
         canal: cuponForm.canal,
-        aplica_a: cuponForm.aplica_a,
         uso_maximo: cuponForm.uso_maximo === "" ? null : Number(cuponForm.uso_maximo),
         uso_maximo_por_cliente:
           cuponForm.uso_maximo_por_cliente === ""
@@ -363,7 +382,7 @@ export default function Marketing() {
       setEditingCuponId(null);
     } catch (error) {
       console.error(error);
-      fail("No se pudo guardar el cupón.");
+      fail(mensaje(error, "No se pudo guardar el cupón."));
     } finally {
       setSaving(false);
     }
@@ -382,7 +401,6 @@ export default function Marketing() {
       fecha_fin: String(item.fecha_fin).slice(0, 10),
       activo: item.activo,
       canal: item.canal,
-      aplica_a: item.aplica_a,
       uso_maximo: item.uso_maximo == null ? "" : String(item.uso_maximo),
       uso_maximo_por_cliente:
         item.uso_maximo_por_cliente == null ? "" : String(item.uso_maximo_por_cliente),
@@ -417,10 +435,7 @@ export default function Marketing() {
         nombre: segmentoForm.nombre.trim(),
         descripcion: segmentoForm.descripcion || null,
         activo: segmentoForm.activo,
-        criterios: {
-          tipo: "manual",
-          descripcion: segmentoForm.descripcion || "",
-        },
+        criterios: segmentoForm.reglas,
       };
 
       if (editingSegmentoId) {
@@ -436,7 +451,7 @@ export default function Marketing() {
       setEditingSegmentoId(null);
     } catch (error) {
       console.error(error);
-      fail("No se pudo guardar el segmento.");
+      fail(mensaje(error, "No se pudo guardar el segmento."));
     } finally {
       setSaving(false);
     }
@@ -447,6 +462,7 @@ export default function Marketing() {
     setSegmentoForm({
       nombre: item.nombre,
       descripcion: item.descripcion || "",
+      reglas: leerReglas(item.criterios),
       activo: item.activo,
     });
   }
@@ -480,7 +496,7 @@ export default function Marketing() {
         tipo: plantillaForm.tipo,
         asunto: plantillaForm.asunto.trim(),
         preheader: plantillaForm.preheader || null,
-        cuerpo_html: textToHtml(plantillaForm.cuerpo_texto),
+        cuerpo_html: textoAHtml(plantillaForm.cuerpo_texto),
         cuerpo_texto: plantillaForm.cuerpo_texto || null,
         activo: plantillaForm.activo,
       };
@@ -501,7 +517,7 @@ export default function Marketing() {
       setEditingPlantillaId(null);
     } catch (error) {
       console.error(error);
-      fail("No se pudo guardar la plantilla.");
+      fail(mensaje(error, "No se pudo guardar la plantilla."));
     } finally {
       setSaving(false);
     }
@@ -516,7 +532,7 @@ export default function Marketing() {
       tipo: item.tipo,
       asunto: item.asunto,
       preheader: item.preheader || "",
-      cuerpo_texto: item.cuerpo_texto || "",
+      cuerpo_texto: htmlATexto(item.cuerpo_html),
       activo: item.activo,
     });
   }
@@ -545,7 +561,7 @@ export default function Marketing() {
       success(`Correo de prueba enviado a ${testEmail.trim()}.`);
     } catch (error) {
       console.error(error);
-      fail("No se pudo enviar el correo de prueba. Revisa la configuración de Resend.");
+      fail(mensaje(error, "No se pudo enviar el correo de prueba."));
     } finally {
       setSaving(false);
     }
@@ -583,7 +599,7 @@ export default function Marketing() {
       <section className={styles.statsGrid} aria-label="Resumen de marketing">
         <article className={styles.statCard}>
           <span>Suscriptores activos</span>
-          <strong>{stats.suscriptoresActivos}</strong>
+          <strong>{activos}</strong>
           <small>Con consentimiento vigente</small>
         </article>
         <article className={styles.statCard}>
@@ -672,20 +688,34 @@ export default function Marketing() {
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <div><span className={styles.panelEyebrow}>Audiencia</span><h2>Suscriptores</h2></div>
-              <span className={styles.counter}>{suscriptores.length}</span>
+              <span className={styles.counter}>{totalSuscriptores}</span>
             </div>
+            <label className={styles.field}>
+              <span>Buscar por nombre, correo o teléfono</span>
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(event) => {
+                  setBusqueda(event.target.value);
+                  void cargarSuscriptores(0, event.target.value);
+                }}
+              />
+            </label>
             <div className={styles.list}>
-              {!loading && suscriptores.length === 0 && <div className={styles.emptyState}><strong>Sin suscriptores</strong><p>La lista aparecerá aquí cuando existan registros.</p></div>}
+              {!loading && suscriptores.length === 0 && <div className={styles.emptyState}><strong>{busqueda ? "Sin resultados" : "Sin suscriptores"}</strong><p>{busqueda ? "Prueba con otro nombre o correo." : "Aquí aparecerá quien se suscriba en la tienda o registres tú."}</p></div>}
               {suscriptores.map((item) => (
                 <article className={styles.listItem} key={item.id}>
                   <div className={styles.itemMain}>
                     <div className={styles.itemTitleRow}><strong>{item.nombre || item.email}</strong><span className={`${styles.badge} ${item.estado === "ACTIVO" ? styles.badgeActive : styles.badgeInactive}`}>{item.estado}</span></div>
                     <p>{item.email}{item.telefono ? ` · ${item.telefono}` : ""}</p>
-                    <small>Origen: {item.origen} · Alta: {formatDate(item.fecha_registro || item.created_at)}</small>
+                    <small>Origen: {item.origen} · Alta: {formatDate(item.fecha_registro || item.created_at)}{item.estado !== "ACTIVO" && item.motivo_baja ? ` · ${item.motivo_baja}` : ""}</small>
                   </div>
-                  {canManageSuscripciones && <div className={styles.rowActions}><button type="button" onClick={() => editSuscriptor(item)}>Editar</button><button type="button" onClick={() => void toggleSuscriptor(item)}>{item.estado === "ACTIVO" ? "Dar de baja" : "Reactivar"}</button></div>}
+                  {canManageSuscripciones && <div className={styles.rowActions}><button type="button" onClick={() => editSuscriptor(item)}>Editar</button>{item.estado !== "BLOQUEADO" && <button type="button" onClick={() => void toggleSuscriptor(item)}>{item.estado === "ACTIVO" ? "Dar de baja" : "Reactivar"}</button>}</div>}
                 </article>
               ))}
+              {suscriptores.length < totalSuscriptores && (
+                <button type="button" className={styles.masButton} onClick={() => void cargarSuscriptores(suscriptores.length)}>Ver más</button>
+              )}
             </div>
           </div>
         </section>
@@ -730,7 +760,7 @@ export default function Marketing() {
               {cupones.map((item) => (
                 <article className={styles.listItem} key={item.id}>
                   <div className={styles.itemMain}>
-                    <div className={styles.itemTitleRow}><strong className={styles.code}>{item.codigo}</strong><span className={`${styles.badge} ${item.activo ? styles.badgeActive : styles.badgeInactive}`}>{item.estado_calculado}</span></div>
+                    <div className={styles.itemTitleRow}><strong className={styles.code}>{item.codigo}</strong><span className={`${styles.badge} ${item.estado_calculado === "ACTIVO" ? styles.badgeActive : styles.badgeInactive}`}>{item.estado_calculado}</span></div>
                     <p>{item.nombre || "Sin nombre"} · {item.tipo_descuento === "PORCENTAJE" ? `${Number(item.valor)}%` : `$${Number(item.valor).toFixed(2)}`}</p>
                     <small>{formatDate(item.fecha_inicio)} → {formatDate(item.fecha_fin)} · Canal {item.canal} · Usos {item.usos_actuales}{item.uso_maximo == null ? "" : `/${item.uso_maximo}`}</small>
                   </div>
@@ -748,8 +778,9 @@ export default function Marketing() {
             <form className={styles.panel} onSubmit={handleSaveSegmento}>
               <div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Audiencia</span><h2>{editingSegmentoId ? "Editar segmento" : "Nuevo segmento"}</h2></div></div>
               <label className={styles.field}><span>Nombre</span><input value={segmentoForm.nombre} onChange={(e) => setSegmentoForm((p) => ({ ...p, nombre: e.target.value }))} /></label>
-              <label className={styles.field}><span>Descripción</span><textarea rows={5} value={segmentoForm.descripcion} onChange={(e) => setSegmentoForm((p) => ({ ...p, descripcion: e.target.value }))} /></label>
-              <label className={styles.checkRow}><input type="checkbox" checked={segmentoForm.activo} onChange={(e) => setSegmentoForm((p) => ({ ...p, activo: e.target.checked }))} /><span><strong>Segmento activo</strong><small>Disponible para organización y futuras campañas.</small></span></label>
+              <label className={styles.field}><span>Descripción</span><textarea rows={2} value={segmentoForm.descripcion} onChange={(e) => setSegmentoForm((p) => ({ ...p, descripcion: e.target.value }))} /></label>
+              <ReglasSegmento reglas={segmentoForm.reglas} onChange={(reglas) => setSegmentoForm((p) => ({ ...p, reglas }))} />
+              <label className={styles.checkRow}><input type="checkbox" checked={segmentoForm.activo} onChange={(e) => setSegmentoForm((p) => ({ ...p, activo: e.target.checked }))} /><span><strong>Segmento activo</strong><small>Se puede elegir como audiencia de una campaña.</small></span></label>
               <div className={styles.formActions}>{editingSegmentoId && <button type="button" className={styles.secondaryButton} onClick={() => { setEditingSegmentoId(null); setSegmentoForm(emptySegmento); }}>Cancelar</button>}<button type="submit" disabled={saving}>{saving ? "Guardando..." : editingSegmentoId ? "Guardar cambios" : "Crear segmento"}</button></div>
             </form>
           )}
@@ -760,7 +791,7 @@ export default function Marketing() {
               {!loading && segmentos.length === 0 && <div className={styles.emptyState}><strong>Sin segmentos</strong><p>Crea agrupaciones para organizar las audiencias.</p></div>}
               {segmentos.map((item) => (
                 <article className={styles.listItem} key={item.id}>
-                  <div className={styles.itemMain}><div className={styles.itemTitleRow}><strong>{item.nombre}</strong><span className={`${styles.badge} ${item.activo ? styles.badgeActive : styles.badgeInactive}`}>{item.activo ? "ACTIVO" : "INACTIVO"}</span></div><p>{item.descripcion || "Sin descripción"}</p><small>Actualizado {formatDate(item.updated_at)}</small></div>
+                  <div className={styles.itemMain}><div className={styles.itemTitleRow}><strong>{item.nombre}</strong><span className={`${styles.badge} ${item.activo ? styles.badgeActive : styles.badgeInactive}`}>{item.activo ? "ACTIVO" : "INACTIVO"}</span></div><p>{item.criterios.tipo === "reglas" ? item.descripcion || "Sin descripción" : "Sin reglas todavía. Edítalo para poder usarlo en una campaña."}</p><small>Actualizado {formatDate(item.updated_at)}</small></div>
                   {canManageSegmentos && <div className={styles.rowActions}><button type="button" onClick={() => editSegmento(item)}>Editar</button><button type="button" onClick={() => void toggleSegmento(item)}>{item.activo ? "Desactivar" : "Activar"}</button></div>}
                 </article>
               ))}
@@ -781,7 +812,7 @@ export default function Marketing() {
               <label className={styles.field}><span>Nombre</span><input value={plantillaForm.nombre} onChange={(e) => setPlantillaForm((p) => ({ ...p, nombre: e.target.value }))} /></label>
               <label className={styles.field}><span>Asunto</span><input value={plantillaForm.asunto} onChange={(e) => setPlantillaForm((p) => ({ ...p, asunto: e.target.value }))} /></label>
               <label className={styles.field}><span>Preheader</span><input value={plantillaForm.preheader} onChange={(e) => setPlantillaForm((p) => ({ ...p, preheader: e.target.value }))} /></label>
-              <label className={styles.field}><span>Cuerpo del correo</span><textarea rows={9} value={plantillaForm.cuerpo_texto} onChange={(e) => setPlantillaForm((p) => ({ ...p, cuerpo_texto: e.target.value }))} /></label>
+              <label className={styles.field}><span>Cuerpo del correo (## para un subtítulo, - para una lista)</span><textarea rows={9} value={plantillaForm.cuerpo_texto} onChange={(e) => setPlantillaForm((p) => ({ ...p, cuerpo_texto: e.target.value }))} /></label>
               <label className={styles.checkRow}><input type="checkbox" checked={plantillaForm.activo} onChange={(e) => setPlantillaForm((p) => ({ ...p, activo: e.target.checked }))} /><span><strong>Plantilla activa</strong><small>Disponible para envíos permitidos.</small></span></label>
               <div className={styles.formActions}>{editingPlantillaId && <button type="button" className={styles.secondaryButton} onClick={() => { setEditingPlantillaId(null); setPlantillaForm(emptyPlantilla); }}>Cancelar</button>}<button type="submit" disabled={saving}>{saving ? "Guardando..." : editingPlantillaId ? "Guardar cambios" : "Crear plantilla"}</button></div>
             </form>
@@ -789,7 +820,7 @@ export default function Marketing() {
 
           <div className={styles.panel}>
             <div className={styles.panelHeader}><div><span className={styles.panelEyebrow}>Comunicación</span><h2>Plantillas</h2></div><span className={styles.counter}>{plantillas.length}</span></div>
-            {canSendTest && <div className={styles.testBar}><label className={styles.field}><span>Correo para prueba</span><input type="email" placeholder="correo@ejemplo.com" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} /></label><small>El envío de prueba usa la configuración actual de Resend.</small></div>}
+            {canSendTest && <div className={styles.testBar}><label className={styles.field}><span>Correo para prueba</span><input type="email" placeholder="correo@ejemplo.com" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} /></label><small>Llega con el mismo diseño de una campaña.</small></div>}
             <div className={styles.list}>
               {!loading && plantillas.length === 0 && <div className={styles.emptyState}><strong>Sin plantillas</strong><p>Crea contenido reutilizable para comunicaciones.</p></div>}
               {plantillas.map((item) => (
@@ -801,6 +832,17 @@ export default function Marketing() {
             </div>
           </div>
         </section>
+      )}
+
+      {currentTab === "campanas" && (
+        <CampanasTab
+          plantillas={plantillas}
+          segmentos={segmentos}
+          puedeEditar={canManageCampanas}
+          puedeEnviar={canSendCampanas}
+          onExito={success}
+          onError={fail}
+        />
       )}
 
       {loading && <div className={styles.loadingBar}>Actualizando información...</div>}

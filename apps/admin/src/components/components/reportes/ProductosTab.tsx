@@ -2,64 +2,19 @@ import type {
   ProductosTabData,
   ReporteProducto,
   ReporteProductoSinVenta,
-  ReporteValor,
 } from "@admin/types/reportes.types";
-import { formatMoney, formatNumber } from "@admin/utils/reportesFormat";
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from "@admin/utils/reportesFormat";
+import TablaPaginada from "./TablaPaginada";
 import styles from "../../../../styles/components/reportes/ProductosTab.module.css";
-import { useState } from "react";
 
 type ProductosTabProps = {
   data: ProductosTabData | null;
   loading: boolean;
 };
-
-const PAGE_SIZE = 10;
-
-function Pagination({
-  total,
-  page,
-  pageSize,
-  onPage,
-}: {
-  total: number;
-  page: number;
-  pageSize: number;
-  onPage: (p: number) => void;
-}) {
-  const totalPages = Math.ceil(total / pageSize);
-  if (totalPages <= 1) return null;
-
-  return (
-    <div className={styles.pagination}>
-      <button
-        type="button"
-        className={styles.pageBtn}
-        disabled={page === 0}
-        onClick={() => onPage(page - 1)}
-      >
-        ‹ Anterior
-      </button>
-
-      <span className={styles.pageInfo}>
-        {page + 1} / {totalPages}
-      </span>
-
-      <button
-        type="button"
-        className={styles.pageBtn}
-        disabled={page >= totalPages - 1}
-        onClick={() => onPage(page + 1)}
-      >
-        Siguiente ›
-      </button>
-    </div>
-  );
-}
-
-function toNumber(value: ReporteValor | undefined): number {
-  const number = Number(value ?? 0);
-  return Number.isFinite(number) ? number : 0;
-}
 
 function getInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -145,14 +100,31 @@ function ProductRankingList({
   );
 }
 
+function ProductoCelda({
+  producto,
+}: {
+  producto: ReporteProducto | ReporteProductoSinVenta;
+}) {
+  return (
+    <div className={styles.tableProduct}>
+      <ProductImage
+        src={producto.imagen_principal}
+        alt={producto.producto}
+        size="small"
+      />
+      <div>
+        <span className={styles.tableProductName}>{producto.producto}</span>
+        <span className={styles.tableSku}>{producto.sku ?? "Sin SKU"}</span>
+      </div>
+    </div>
+  );
+}
+
 function ProductosSinVentasTable({
   products,
 }: {
   products: ReporteProductoSinVenta[];
 }) {
-  const [page, setPage] = useState(0);
-  const slice = products.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-
   if (products.length === 0) {
     return (
       <div className={styles.emptyState}>
@@ -162,66 +134,38 @@ function ProductosSinVentasTable({
   }
 
   return (
-    <>
-      <div className={styles.tableWrapper}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th>SKU</th>
-              <th>Stock disponible</th>
-              <th>Precio venta</th>
-            </tr>
-          </thead>
-          <tbody>
-            {slice.map((product) => (
-              <tr key={product.producto_id}>
-                <td>
-                  <div className={styles.tableProduct}>
-                    <ProductImage
-                      src={product.imagen_principal}
-                      alt={product.producto}
-                      size="small"
-                    />
-                    <div>
-                      <span className={styles.tableProductName}>
-                        {product.producto}
-                      </span>
-                      <span className={styles.tableSku}>
-                        {product.sku ?? "Sin SKU"}
-                      </span>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <span className={styles.badge}>
-                    {product.sku ?? "Sin SKU"}
-                  </span>
-                </td>
-                <td className={styles.tableStrong}>
-                  {formatNumber(product.stock_disponible)}
-                </td>
-                <td>{formatMoney(product.precio_venta)}</td>
+    <TablaPaginada filas={products}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Stock disponible</th>
+                <th>Precio desde</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <Pagination
-        total={products.length}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onPage={setPage}
-      />
-    </>
+            </thead>
+            <tbody>
+              {visibles.map((product) => (
+                <tr key={product.producto_id}>
+                  <td>
+                    <ProductoCelda producto={product} />
+                  </td>
+                  <td className={styles.tableStrong}>
+                    {formatNumber(product.stock_disponible)}
+                  </td>
+                  <td>{formatMoney(product.precio_venta)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 
 function ProductosVendidosTable({ products }: { products: ReporteProducto[] }) {
-  const [page, setPage] = useState(0);
-  const slice = products.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-
   if (products.length === 0) {
     return (
       <div className={styles.emptyState}>
@@ -230,85 +174,48 @@ function ProductosVendidosTable({ products }: { products: ReporteProducto[] }) {
     );
   }
 
-  const totalIngresos = products.reduce(
-    (sum, p) => sum + toNumber(p.ingresos),
-    0,
-  );
-  const totalUnidades = products.reduce(
-    (sum, p) => sum + toNumber(p.unidades_vendidas),
-    0,
-  );
+  // La API omite la utilidad a quien no tiene el permiso de ganancias.
+  const verUtilidad = products[0].utilidad_estimada !== undefined;
 
   return (
-    <>
-      <div className={styles.tableWrapper}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th>Unidades</th>
-              <th>Ingresos</th>
-              <th>Participación</th>
-            </tr>
-          </thead>
-          <tbody>
-            {slice.map((product) => {
-              const ingresos = toNumber(product.ingresos);
-              const participacion =
-                totalIngresos > 0 ? (ingresos / totalIngresos) * 100 : 0;
-
-              return (
+    <TablaPaginada filas={products}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Unidades</th>
+                <th>Ingresos</th>
+                <th>Participación</th>
+                {verUtilidad ? <th>Utilidad</th> : null}
+                {verUtilidad ? <th>Margen</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {visibles.map((product) => (
                 <tr key={product.producto_id}>
                   <td>
-                    <div className={styles.tableProduct}>
-                      <ProductImage
-                        src={product.imagen_principal}
-                        alt={product.producto}
-                        size="small"
-                      />
-                      <div>
-                        <span className={styles.tableProductName}>
-                          {product.producto}
-                        </span>
-                        <span className={styles.tableSku}>
-                          {product.sku ?? "Sin SKU"}
-                        </span>
-                      </div>
-                    </div>
+                    <ProductoCelda producto={product} />
                   </td>
                   <td>{formatNumber(product.unidades_vendidas)}</td>
                   <td className={styles.tableStrong}>
                     {formatMoney(product.ingresos)}
                   </td>
-                  <td>{participacion.toFixed(1)}%</td>
+                  <td>{formatPercent(product.participacion)}</td>
+                  {verUtilidad ? (
+                    <td>{formatMoney(product.utilidad_estimada)}</td>
+                  ) : null}
+                  {verUtilidad ? (
+                    <td>{formatPercent(product.margen_estimado_porcentaje)}</td>
+                  ) : null}
                 </tr>
-              );
-            })}
-
-            {/* Fila de totales solo en última página */}
-            {page === Math.ceil(products.length / PAGE_SIZE) - 1 && (
-              <tr>
-                <td className={styles.tableStrong}>Total</td>
-                <td className={styles.tableStrong}>
-                  {formatNumber(totalUnidades)}
-                </td>
-                <td className={styles.tableStrong}>
-                  {formatMoney(totalIngresos)}
-                </td>
-                <td className={styles.tableStrong}>100%</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <Pagination
-        total={products.length}
-        page={page}
-        pageSize={PAGE_SIZE}
-        onPage={setPage}
-      />
-    </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 
@@ -337,7 +244,7 @@ export default function ProductosTab({ data, loading }: ProductosTabProps) {
 
         <ProductRankingList
           title="Productos menos vendidos"
-          subtitle="Artículos con baja rotación durante el periodo."
+          subtitle="Artículos con venta, pero con la menor rotación."
           products={data.menosVendidos}
           emptyText="No hay información suficiente para este reporte."
         />
