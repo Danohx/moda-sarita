@@ -12,10 +12,6 @@ import {
   type SecuritySession,
   type SecurityStatus,
 } from "@admin/services/security.service";
-import {
-  auditLogsService,
-  type AuditLog,
-} from "@admin/services/auditLogs.service";
 import type { SettingsAccess } from "./settingsAccess";
 
 async function runIf<T>(
@@ -36,7 +32,6 @@ export function useSettingsData(access: SettingsAccess) {
     canViewInventorySettings,
     canViewCheckoutSettings,
     canViewSecurity,
-    canViewAudit,
   } = access;
 
   const [employees, setEmployees] = useState<SecurityEmployee[]>([]);
@@ -45,7 +40,7 @@ export function useSettingsData(access: SettingsAccess) {
   const [ticketParams, setTicketParams] = useState<ConfigParametro[]>([]);
   const [allPermissions, setAllPermissions] = useState<SecurityPermission[]>([]);
   const [securitySessions, setSecuritySessions] = useState<SecuritySession[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [parametros, setParametros] = useState<ConfigParametro[]>([]);
   const [checkoutParams, setCheckoutParams] = useState<ConfigParametro[]>([]);
   const [inventoryParams, setInventoryParams] = useState<ConfigParametro[]>([]);
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(
@@ -70,7 +65,7 @@ export function useSettingsData(access: SettingsAccess) {
         empleadosData,
         sesionesData,
         securityStatusData,
-        auditLogsData,
+        parametrosData,
         checkoutParamsData,
       ] = await Promise.all([
         runIf(
@@ -102,7 +97,7 @@ export function useSettingsData(access: SettingsAccess) {
 
         runIf(canViewSecurity, () => securityService.getSecurityStatus(), null),
 
-        runIf(canViewAudit, () => auditLogsService.getAll(), []),
+        runIf(canViewStoreSettings, () => configuracionService.getParametros(), []),
 
         runIf(
           canViewCheckoutSettings,
@@ -119,7 +114,7 @@ export function useSettingsData(access: SettingsAccess) {
       setEmployees(canViewEmployees ? empleadosData : []);
       setSecuritySessions(canViewSecurity ? sesionesData : []);
       setSecurityStatus(canViewSecurity ? securityStatusData : null);
-      setAuditLogs(canViewAudit ? auditLogsData : []);
+      setParametros(parametrosData);
       setCheckoutParams(canViewCheckoutSettings ? checkoutParamsData : []);
     } catch (err) {
       setError(
@@ -131,7 +126,6 @@ export function useSettingsData(access: SettingsAccess) {
       setLoading(false);
     }
   }, [
-    canViewAudit,
     canViewCheckoutSettings,
     canViewEmployees,
     canViewInventorySettings,
@@ -145,6 +139,12 @@ export function useSettingsData(access: SettingsAccess) {
     void load();
   }, [load]);
 
+  const actualizarParametros = useCallback(
+    (guardados: ConfigParametro[]) =>
+      setParametros((prev) => prev.map((p) => guardados.find((g) => g.clave === p.clave) ?? p)),
+    [],
+  );
+
   return {
     employees,
     setEmployees,
@@ -156,8 +156,8 @@ export function useSettingsData(access: SettingsAccess) {
     allPermissions,
     securitySessions,
     setSecuritySessions,
-    auditLogs,
-    setAuditLogs,
+    parametros,
+    actualizarParametros,
     checkoutParams,
     setCheckoutParams,
     inventoryParams,

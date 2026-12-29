@@ -7,7 +7,7 @@ import {
   Tab,
   Alert,
 } from "@mui/material";
-import { Lock, People, Shield, CreditCard, Store, Inventory2, LocalShipping, History } from "@mui/icons-material";
+import { Lock, People, Shield, CreditCard, Store, Inventory2, LocalShipping, History, Tune } from "@mui/icons-material";
 import styles from "../../../styles/AdminSettings.module.css";
 import { useAuth } from "@shared/context/AuthContext";
 import { getCurrentUserId } from "../../utils/permissions";
@@ -15,6 +15,7 @@ import { AuditSection } from "../../components/settings/AuditSection";
 import { CheckoutSection } from "../../components/settings/CheckoutSection";
 import { EmployeesSection } from "../../components/settings/EmployeesSection";
 import { InventorySection } from "../../components/settings/InventorySection";
+import { OperationSection } from "../../components/settings/OperationSection";
 import { PaymentMethodsSection } from "../../components/settings/PaymentMethodsSection";
 import { RolesSection } from "../../components/settings/RolesSection";
 import { SecuritySection } from "../../components/settings/SecuritySection";
@@ -22,7 +23,7 @@ import { StoreSection } from "../../components/settings/StoreSection";
 import { getSettingsAccess } from "../../components/settings/settingsAccess";
 import { useSettingsData } from "../../components/settings/useSettingsData";
 
-type TabKey = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+type TabKey = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 type SettingsTabConfig = {
   index: TabKey;
@@ -70,6 +71,12 @@ export default function AdminSettings() {
       label: "Inventario",
       icon: <Inventory2 />,
       visible: access.canViewInventorySettings,
+    },
+    {
+      index: 8,
+      label: "Operación",
+      icon: <Tune />,
+      visible: access.canViewStoreSettings,
     },
     {
       index: 5,
@@ -195,6 +202,8 @@ export default function AdminSettings() {
       {access.canViewStoreSettings && (
         <StoreSection
           tabValue={activeTab}
+          parametros={data.parametros}
+          onParametros={data.actualizarParametros}
           ticketParams={data.ticketParams}
           setTicketParams={data.setTicketParams}
           canManageStoreSettings={access.canManageStoreSettings}
@@ -229,13 +238,15 @@ export default function AdminSettings() {
       )}
 
       {access.canViewAudit && (
-        <AuditSection
+        <AuditSection tabValue={activeTab} />
+      )}
+
+      {access.canViewStoreSettings && (
+        <OperationSection
           tabValue={activeTab}
-          auditLogs={data.auditLogs}
-          setAuditLogs={data.setAuditLogs}
-          canViewAudit={access.canViewAudit}
-          loading={data.loading}
-          setError={data.setError}
+          parametros={data.parametros}
+          puedeEditar={access.canManageStoreSettings}
+          onGuardado={data.actualizarParametros}
         />
       )}
 

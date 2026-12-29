@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { BrandLogo } from "@web/components/brand/BrandLogo";
 import { STORE_CONFIG } from "@web/config/store.config";
 import { useTiendaInfo } from "@web/config/useTiendaInfo";
+import { NewsletterForm } from "@web/features/newsletter/components/NewsletterForm";
 import styles from "./Footer.module.css";
 
 export function Footer() {
@@ -11,6 +12,9 @@ export function Footer() {
 
   return (
     <footer className={styles.footer}>
+      <div className={styles.boletin}>
+        <div className="container"><NewsletterForm /></div>
+      </div>
       <div className={`${styles.grid} container`}>
         <div className={styles.brandColumn}>
           <BrandLogo compact />

@@ -130,6 +130,7 @@ export const API_ENDPOINTS = {
   },
   auditLogs: {
     list: "/audit-logs",
+    modulos: "/audit-logs/modulos",
   },
   clientes: {
     list: "/clientes",
@@ -323,10 +324,16 @@ export const API_ENDPOINTS = {
 
     mensajePublico: "/contacto/public/mensajes",
   },
+  suscripcion: {
+    solicitar: "/suscripcion",
+    confirmar: "/suscripcion/confirmar",
+    baja: (token: string) => `/suscripcion/baja/${encodeURIComponent(token)}`,
+  },
+
   marketing: {
     suscripciones: "/marketing/admin/suscripciones",
-    suscripcionById: (id: string) => `/marketing/admin/suscripciones/${id}`,
-    suscripcionStatus: (id: string) =>
+    suscripcionById: (id: number) => `/marketing/admin/suscripciones/${id}`,
+    suscripcionStatus: (id: number) =>
       `/marketing/admin/suscripciones/${id}/status`,
 
     cupones: "/marketing/admin/cupones",
@@ -340,5 +347,9 @@ export const API_ENDPOINTS = {
     plantillaById: (id: string) => `/marketing/admin/plantillas/${id}`,
     plantillaTestSend: (id: string) =>
       `/marketing/admin/plantillas/${id}/test-send`,
+
+    campanas: "/marketing/admin/campanas",
+    campanaById: (id: string) => `/marketing/admin/campanas/${id}`,
+    audiencia: "/marketing/admin/audiencia",
   },
 } as const;

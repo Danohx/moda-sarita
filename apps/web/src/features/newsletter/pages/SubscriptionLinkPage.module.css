@@ -1,0 +1,51 @@
+.page {
+  padding-top: clamp(3rem, 8vw, 6rem);
+  padding-bottom: clamp(4rem, 10vw, 8rem);
+}
+
+.page h1 {
+  max-width: 18ch;
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.1;
+}
+
+.page p {
+  max-width: 54ch;
+  margin: 1rem 0 0;
+  line-height: 1.7;
+}
+
+.page p:empty {
+  display: none;
+}
+
+.exito {
+  font-weight: 700;
+}
+
+.page .error {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin-top: 1.75rem;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 10px;
+  color: white;
+  background: var(--color-ink);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.boton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

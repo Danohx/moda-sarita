@@ -1,3 +1,4 @@
+import { isApiError } from "@shared/api/errors";
 import {
   createFaqAdmin,
   createPaginaAdmin,
@@ -36,9 +37,14 @@ export type {
   UpdatePaginaPayload,
 };
 
-export async function getPoliticaPrivacidadAdmin() {
-  const response = await fetchPaginaAdminByClave("PRIVACIDAD");
-  return response.data;
+/** null cuando la página todavía no existe. */
+export async function getPaginaAdmin(clave: string) {
+  try {
+    return (await fetchPaginaAdminByClave(clave)).data;
+  } catch (error) {
+    if (isApiError(error) && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export async function guardarPoliticaPrivacidad(

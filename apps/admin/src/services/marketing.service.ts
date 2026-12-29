@@ -1,12 +1,16 @@
 import {
+  accionCampanaMarketing,
   createCuponMarketing,
   createPlantillaMarketing,
   createSegmentoMarketing,
   createSuscripcionMarketing,
+  fetchAudienciaMarketing,
+  fetchCampanasMarketing,
   fetchCuponesMarketing,
   fetchPlantillasMarketing,
   fetchSegmentosMarketing,
   fetchSuscripcionesMarketing,
+  saveCampanaMarketing,
   sendPlantillaTestMarketing,
   updateCuponMarketing,
   updateCuponStatusMarketing,
@@ -14,22 +18,25 @@ import {
   updateSegmentoMarketing,
   updateSuscripcionMarketing,
   updateSuscripcionStatusMarketing,
-  type AplicaCupon,
+  type CampanaMarketing,
+  type CampanaPayload,
   type CanalCupon,
   type CuponMarketing,
   type EstadoSuscripcion,
   type PlantillaEmailMarketing,
+  type ReglasSegmento,
   type SegmentoMarketing,
   type SuscripcionMarketing,
   type TipoPlantilla,
 } from "@shared/api/marketing.api";
 
 export type {
-  AplicaCupon,
+  CampanaMarketing,
   CanalCupon,
   CuponMarketing,
   EstadoSuscripcion,
   PlantillaEmailMarketing,
+  ReglasSegmento,
   SegmentoMarketing,
   SuscripcionMarketing,
   TipoPlantilla,
@@ -38,14 +45,12 @@ export type {
 export async function getSuscripcionesMarketing(params?: {
   estado?: EstadoSuscripcion | "";
   q?: string;
+  limit?: number;
+  offset?: number;
 }) {
-  const response = await fetchSuscripcionesMarketing({
-    ...params,
-    limit: 100,
-    offset: 0,
-  });
+  const response = await fetchSuscripcionesMarketing({ limit: 50, offset: 0, ...params });
 
-  return response.data;
+  return { items: response.data, total: response.pagination?.total ?? response.data.length };
 }
 
 export async function guardarSuscripcionMarketing(
@@ -56,7 +61,7 @@ export async function guardarSuscripcionMarketing(
 }
 
 export async function editarSuscripcionMarketing(
-  id: string,
+  id: number,
   payload: Parameters<typeof updateSuscripcionMarketing>[1],
 ) {
   const response = await updateSuscripcionMarketing(id, payload);
@@ -64,7 +69,7 @@ export async function editarSuscripcionMarketing(
 }
 
 export async function cambiarEstadoSuscripcionMarketing(
-  id: string,
+  id: number,
   estado: EstadoSuscripcion,
   motivo?: string | null,
 ) {
@@ -169,4 +174,28 @@ export async function enviarPruebaPlantillaMarketing(
 ) {
   const response = await sendPlantillaTestMarketing(id, emailDestino);
   return response.data;
+}
+
+export async function getCampanasMarketing(offset = 0) {
+  const response = await fetchCampanasMarketing({ limit: 25, offset });
+  return {
+    campanas: response.data,
+    metricasActivas: response.metricas_activas,
+    hayMas: response.pagination?.hasMore ?? false,
+  };
+}
+
+export async function guardarCampanaMarketing(id: string | null, payload: CampanaPayload) {
+  return (await saveCampanaMarketing(id, payload)).data;
+}
+
+export async function ejecutarAccionCampana(...args: Parameters<typeof accionCampanaMarketing>) {
+  const response = await accionCampanaMarketing(...args);
+  return { campana: response.data, mensaje: response.msg ?? "Listo." };
+}
+
+export async function contarAudienciaMarketing(
+  criterios: Parameters<typeof fetchAudienciaMarketing>[0],
+) {
+  return (await fetchAudienciaMarketing(criterios)).data.total;
 }

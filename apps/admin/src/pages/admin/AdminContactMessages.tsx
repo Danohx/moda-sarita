@@ -72,6 +72,7 @@ export default function AdminContactMessages() {
   const [alert, setAlert] = useState<AlertState>(null);
 
   const [refreshing, setRefreshing] = useState(false);
+  const [hayMas, setHayMas] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   function mensajeDebeMostrarse(mensaje: ContactoMensaje) {
@@ -134,7 +135,7 @@ export default function AdminContactMessages() {
     setRespuesta("");
   }
 
-  async function loadMensajes(silent = false) {
+  async function loadMensajes(silent = false, offset = 0) {
     if (!canViewContact) {
       setMensajes([]);
       setSelected(null);
@@ -160,10 +161,15 @@ export default function AdminContactMessages() {
         q,
         includeArchived,
         limit: 50,
-        offset: 0,
+        offset,
       });
 
-      setMensajes(result.data);
+      setMensajes((prev) => {
+        if (!offset) return result.data;
+        const vistos = new Set(prev.map((item) => item.id));
+        return [...prev, ...result.data.filter((item) => !vistos.has(item.id))];
+      });
+      setHayMas(result.pagination?.hasMore ?? false);
       setLastUpdated(new Date());
     } catch (error) {
       console.error(error);
@@ -225,6 +231,8 @@ export default function AdminContactMessages() {
   }, [estado, includeArchived]);
 
   async function handleSearch(event: React.FormEvent) {
+    event.preventDefault();
+
     if (!canViewContact) {
       setAlert({
         type: "error",
@@ -233,7 +241,6 @@ export default function AdminContactMessages() {
       return;
     }
 
-    event.preventDefault();
     clearSelectedMessage();
     await loadMensajes();
   }
@@ -361,13 +368,13 @@ export default function AdminContactMessages() {
 
       setAlert({
         type: "success",
-        message: "Respuesta registrada correctamente.",
+        message: `Respuesta enviada a ${updated.email}.`,
       });
     } catch (error) {
       console.error(error);
       setAlert({
         type: "error",
-        message: "No se pudo registrar la respuesta.",
+        message: error instanceof Error ? error.message : "No se pudo enviar la respuesta.",
       });
     } finally {
       setSaving(false);
@@ -378,14 +385,15 @@ export default function AdminContactMessages() {
     if (!canViewContact) return undefined;
 
     const intervalId = window.setInterval(() => {
-      loadMensajes(true);
+      // Con más páginas cargadas, refrescar borraría lo que se está leyendo.
+      if (mensajes.length <= 50) loadMensajes(true);
     }, AUTO_REFRESH_MS);
 
     return () => {
       window.clearInterval(intervalId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canViewContact, estado, q, includeArchived, selectedId]);
+  }, [canViewContact, estado, q, includeArchived, selectedId, mensajes.length]);
 
   if (!canViewContact) {
     return (
@@ -516,6 +524,16 @@ export default function AdminContactMessages() {
               </button>
             ))}
           </div>
+          {hayMas && (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={refreshing}
+              onClick={() => void loadMensajes(true, mensajes.length)}
+            >
+              Ver más
+            </button>
+          )}
         </aside>
 
         <article className={styles.detailCard}>
@@ -563,7 +581,7 @@ export default function AdminContactMessages() {
                 </div>
 
                 <div>
-                  <span>Notificación admin</span>
+                  <span>Aviso a la tienda</span>
                   <strong>
                     {selected.notificado_admin ? "Enviada" : "No enviada"}
                   </strong>
@@ -577,7 +595,7 @@ export default function AdminContactMessages() {
                 </div>
 
                 <div>
-                  <span>Honeypot</span>
+                  <span>Filtro de spam</span>
                   <strong>
                     {selected.honeypot_detected ? "Detectado" : "Limpio"}
                   </strong>
@@ -643,7 +661,7 @@ export default function AdminContactMessages() {
                     rows={6}
                     value={respuesta}
                     onChange={(event) => setRespuesta(event.target.value)}
-                    placeholder="Escribe la respuesta que se registrará para el cliente."
+                    placeholder="Se enviará a su correo."
                     disabled={!canManageContact || saving}
                   />
                 </label>
@@ -655,7 +673,7 @@ export default function AdminContactMessages() {
                     disabled={saving}
                     onClick={handleResponder}
                   >
-                    Registrar respuesta
+                    {saving ? "Enviando..." : selected.estado === "RESPONDIDO" ? "Enviar otra respuesta" : "Enviar respuesta"}
                   </button>
                 )}
               </section>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Box,
   Paper,
@@ -21,83 +21,69 @@ import {
   Select,
   MenuItem,
   Alert,
+  FormControlLabel,
+  Switch,
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import styles from "../../../styles/AdminSettings.module.css";
 import {
   auditLogsService,
+  nombreArea,
   type AuditLog,
 } from "@admin/services/auditLogs.service";
 import { TabPanel } from "./TabPanel";
-import type { SetState } from "./types";
 import { formatDateTime } from "./formatDateTime";
 
-type AuditSectionProps = {
-  tabValue: number;
-  auditLogs: AuditLog[];
-  setAuditLogs: SetState<AuditLog[]>;
-  canViewAudit: boolean;
-  loading: boolean;
-  setError: SetState<string | null>;
-};
+type AuditSectionProps = { tabValue: number };
 
-export function AuditSection({
-  tabValue,
-  auditLogs,
-  setAuditLogs,
-  canViewAudit,
-  loading,
-  setError,
-}: AuditSectionProps) {
-  const [savingAuditLogs, setSavingAuditLogs] = useState(false);
-  const [auditSearch, setAuditSearch] = useState("");
-  const [auditAreaFilter, setAuditAreaFilter] = useState("TODAS");
+const SIN_FILTROS = { q: "", modulo: "", desde: "", hasta: "", tecnicos: false };
+
+export function AuditSection({ tabValue }: AuditSectionProps) {
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [total, setTotal] = useState(0);
+  const [modulos, setModulos] = useState<string[]>([]);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [openAuditLogModal, setOpenAuditLogModal] = useState(false);
   const [selectedAuditLog, setSelectedAuditLog] = useState<AuditLog | null>(
     null,
   );
+  const peticion = useRef(0);
+  const activa = tabValue === 6;
 
-  const auditAreas = useMemo(() => {
-    return Array.from(new Set(auditLogs.map((log) => log.area))).sort();
-  }, [auditLogs]);
+  const cargar = useCallback(
+    async (offset = 0) => {
+      const actual = ++peticion.current;
+      setCargando(true);
+      setError(null);
+      try {
+        const pagina = await auditLogsService.buscar({ ...filtros, q: filtros.q.trim(), offset });
+        if (actual !== peticion.current) return;
+        setAuditLogs((prev) => (offset ? [...prev, ...pagina.items] : pagina.items));
+        setTotal(pagina.total);
+      } catch (err) {
+        if (actual !== peticion.current) return;
+        setError(err instanceof Error ? err.message : "No se pudo cargar la bitácora.");
+      } finally {
+        if (actual === peticion.current) setCargando(false);
+      }
+    },
+    [filtros],
+  );
 
-  const filteredAuditLogs = useMemo(() => {
-    const search = auditSearch.trim().toLowerCase();
+  useEffect(() => {
+    if (!activa) return;
+    const espera = setTimeout(() => void cargar(), 300);
+    return () => clearTimeout(espera);
+  }, [activa, cargar]);
 
-    return auditLogs.filter((log) => {
-      const matchesArea =
-        auditAreaFilter === "TODAS" || log.area === auditAreaFilter;
+  useEffect(() => {
+    if (!activa) return;
+    auditLogsService.getModulos().then(setModulos).catch(() => setModulos([]));
+  }, [activa]);
 
-      const searchText = [log.responsible, log.title, log.area, log.summary]
-        .join(" ")
-        .toLowerCase();
-
-      const matchesSearch = !search || searchText.includes(search);
-
-      return matchesArea && matchesSearch;
-    });
-  }, [auditAreaFilter, auditLogs, auditSearch]);
-
-  const reloadAuditLogs = async () => {
-    if (!canViewAudit) {
-      setError("No tienes permiso para consultar la bitácora.");
-      return;
-    }
-
-    setSavingAuditLogs(true);
-    setError(null);
-
-    try {
-      const data = await auditLogsService.getAll();
-      setAuditLogs(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "No se pudo cargar la bitácora.",
-      );
-    } finally {
-      setSavingAuditLogs(false);
-    }
-  };
+  const filtrar = (cambio: Partial<typeof SIN_FILTROS>) => setFiltros((prev) => ({ ...prev, ...cambio }));
 
   const openAuditDetail = (log: AuditLog) => {
     setSelectedAuditLog(log);
@@ -122,50 +108,80 @@ export function AuditSection({
             <Button
               variant="outlined"
               className={styles.outlinedPinkBtn}
-              onClick={() => reloadAuditLogs()}
-              disabled={savingAuditLogs || loading}
+              onClick={() => void cargar()}
+              disabled={cargando}
             >
-              {savingAuditLogs ? "Recargando..." : "Recargar"}
+              {cargando ? "Cargando..." : "Recargar"}
             </Button>
           </Box>
 
           <Grid container spacing={2} sx={{ mb: 2 }}>
-            <Grid size={{ xs: 12, md: 7 }}>
+            <Grid size={{ xs: 12, md: 4 }}>
               <TextField
                 fullWidth
                 label="Buscar actividad"
-                value={auditSearch}
-                onChange={(event) => setAuditSearch(event.target.value)}
-                placeholder="Buscar por responsable, actividad, área o detalle"
+                value={filtros.q}
+                onChange={(event) => filtrar({ q: event.target.value })}
+                placeholder="Correo o actividad"
+                slotProps={{ htmlInput: { maxLength: 100 } }}
               />
             </Grid>
 
-            <Grid size={{ xs: 12, md: 3 }}>
+            <Grid size={{ xs: 12, md: 4 }}>
               <FormControl fullWidth>
-                <InputLabel>Área</InputLabel>
+                <InputLabel id="bitacora-area">Área</InputLabel>
                 <Select
-                  value={auditAreaFilter}
+                  labelId="bitacora-area"
+                  value={filtros.modulo}
                   label="Área"
-                  onChange={(event) =>
-                    setAuditAreaFilter(String(event.target.value))
-                  }
+                  onChange={(event) => filtrar({ modulo: event.target.value })}
                 >
-                  <MenuItem value="TODAS">Todas las áreas</MenuItem>
-                  {auditAreas.map((area) => (
-                    <MenuItem key={area} value={area}>
-                      {area}
+                  <MenuItem value="">Todas las áreas</MenuItem>
+                  {modulos.map((modulo) => (
+                    <MenuItem key={modulo} value={modulo}>
+                      {nombreArea(modulo)}
                     </MenuItem>
                   ))}
                 </Select>
               </FormControl>
             </Grid>
+
+            {(["desde", "hasta"] as const).map((campo) => (
+              <Grid key={campo} size={{ xs: 6, md: 2 }}>
+                <TextField
+                  fullWidth
+                  type="date"
+                  label={campo === "desde" ? "Desde" : "Hasta"}
+                  value={filtros[campo]}
+                  onChange={(event) => filtrar({ [campo]: event.target.value })}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                />
+              </Grid>
+            ))}
+
+            <Grid size={{ xs: 12 }}>
+              <FormControlLabel
+                control={
+                  <Switch checked={filtros.tecnicos} onChange={(event) => filtrar({ tecnicos: event.target.checked })} />
+                }
+                label="Incluir registros técnicos de la base de datos"
+              />
+            </Grid>
           </Grid>
 
-          {filteredAuditLogs.length === 0 ? (
+          {error ? (
+            <Alert severity="error" className={styles.alert}>
+              {error}
+            </Alert>
+          ) : auditLogs.length === 0 ? (
             <Alert severity="info" className={styles.alert}>
-              No hay actividades para mostrar con los filtros actuales.
+              {cargando ? "Cargando actividades…" : "No hay actividades con estos filtros."}
             </Alert>
           ) : (
+            <>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} aria-live="polite">
+              {auditLogs.length} de {total} actividades
+            </Typography>
             <TableContainer>
               <Table>
                 <TableHead>
@@ -182,7 +198,7 @@ export function AuditSection({
                 </TableHead>
 
                 <TableBody>
-                  {filteredAuditLogs.map((log) => (
+                  {auditLogs.map((log) => (
                     <TableRow
                       key={log.id}
                       hover
@@ -242,6 +258,19 @@ export function AuditSection({
                 </TableBody>
               </Table>
             </TableContainer>
+            {auditLogs.length < total && (
+              <Box sx={{ display: "flex", justifyContent: "center", mt: 2 }}>
+                <Button
+                  variant="outlined"
+                  className={styles.outlinedPinkBtn}
+                  disabled={cargando}
+                  onClick={() => void cargar(auditLogs.length)}
+                >
+                  Ver anteriores
+                </Button>
+              </Box>
+            )}
+            </>
           )}
         </Paper>
       </TabPanel>
