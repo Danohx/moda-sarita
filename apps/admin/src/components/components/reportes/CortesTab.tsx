@@ -3,7 +3,12 @@ import type {
   ReporteCorteDetalle,
   ReporteValor,
 } from "@admin/types/reportes.types";
-import { formatMoney, formatNumber } from "@admin/utils/reportesFormat";
+import {
+  formatFechaHora,
+  formatMoney,
+  formatNumber,
+} from "@admin/utils/reportesFormat";
+import TablaPaginada from "./TablaPaginada";
 import styles from "../../../../styles/components/reportes/CortesTab.module.css";
 
 type CortesTabProps = {
@@ -23,26 +28,6 @@ function getInitials(name: string): string {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
 
   return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
-}
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return "Sin cierre";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
 }
 
 function getDiferenciaClass(value: ReporteValor | undefined): string {
@@ -169,90 +154,89 @@ function CortesDetalleTable({ cortes }: { cortes: ReporteCorteDetalle[] }) {
   }
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>Responsable</th>
-            <th>Corte</th>
-            <th>Inicio</th>
-            <th>Cierre</th>
-            <th>Duración</th>
-            <th>Fondo inicial</th>
-            <th>Total sistema</th>
-            <th>Total real</th>
-            <th>Diferencia</th>
-            <th>Estado</th>
-            <th>Observaciones</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {cortes.map((corte) => {
-            const diferenciaBadge = getDiferenciaBadge(corte.diferencia);
-            const diferenciaClass = getDiferenciaClass(corte.diferencia);
-
-            return (
-              <tr key={corte.corte_id}>
-                <td>
-                  <div className={styles.responsableCell}>
-                    <div className={styles.avatar}>
-                      {getInitials(corte.responsable)}
-                    </div>
-
-                    <div>
-                      <span className={styles.responsableName}>
-                        {corte.responsable}
-                      </span>
-                      <span className={styles.responsableMeta}>
-                        {corte.usuario_id
-                          ? `ID: ${corte.usuario_id.slice(0, 8)}`
-                          : "Sin usuario"}
-                      </span>
-                    </div>
-                  </div>
-                </td>
-
-                <td className={styles.tableStrong}>#{corte.corte_id}</td>
-
-                <td>{formatDateTime(corte.inicio_turno)}</td>
-
-                <td>{formatDateTime(corte.fin_turno)}</td>
-
-                <td>{getDuracionTurno(corte.inicio_turno, corte.fin_turno)}</td>
-
-                <td>{formatMoney(corte.fondo_inicial)}</td>
-
-                <td className={styles.tableStrong}>
-                  {formatMoney(corte.total_sistema)}
-                </td>
-
-                <td className={styles.tableStrong}>
-                  {formatMoney(corte.total_real)}
-                </td>
-
-                <td className={diferenciaClass}>
-                  {formatMoney(corte.diferencia)}
-                </td>
-
-                <td>
-                  <span className={diferenciaBadge.className}>
-                    {diferenciaBadge.label}
-                  </span>
-                </td>
-
-                <td
-                  className={styles.observaciones}
-                  title={corte.observaciones ?? ""}
-                >
-                  {corte.observaciones ?? "Sin observaciones"}
-                </td>
+    <TablaPaginada filas={cortes}>
+      {(visibles) => (
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Responsable</th>
+                <th>Corte</th>
+                <th>Inicio</th>
+                <th>Cierre</th>
+                <th>Duración</th>
+                <th>Fondo inicial</th>
+                <th>Total sistema</th>
+                <th>Total real</th>
+                <th>Diferencia</th>
+                <th>Estado</th>
+                <th>Observaciones</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+
+            <tbody>
+              {visibles.map((corte) => {
+                const diferenciaBadge = getDiferenciaBadge(corte.diferencia);
+                const diferenciaClass = getDiferenciaClass(corte.diferencia);
+
+                return (
+                  <tr key={corte.corte_id}>
+                    <td>
+                      <div className={styles.responsableCell}>
+                        <div className={styles.avatar}>
+                          {getInitials(corte.responsable)}
+                        </div>
+
+                        <div>
+                          <span className={styles.responsableName}>
+                            {corte.responsable}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className={styles.tableStrong}>#{corte.corte_id}</td>
+
+                    <td>{formatFechaHora(corte.inicio_turno)}</td>
+
+                    <td>{formatFechaHora(corte.fin_turno)}</td>
+
+                    <td>{getDuracionTurno(corte.inicio_turno, corte.fin_turno)}</td>
+
+                    <td>{formatMoney(corte.fondo_inicial)}</td>
+
+                    <td className={styles.tableStrong}>
+                      {formatMoney(corte.total_sistema)}
+                    </td>
+
+                    <td className={styles.tableStrong}>
+                      {formatMoney(corte.total_real)}
+                    </td>
+
+                    <td className={diferenciaClass}>
+                      {formatMoney(corte.diferencia)}
+                    </td>
+
+                    <td>
+                      <span className={diferenciaBadge.className}>
+                        {diferenciaBadge.label}
+                      </span>
+                    </td>
+
+                    <td
+                      className={styles.observaciones}
+                      title={corte.observaciones ?? ""}
+                    >
+                      {corte.observaciones ?? "Sin observaciones"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </TablaPaginada>
   );
 }
 

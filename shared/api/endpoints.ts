@@ -267,6 +267,12 @@ export const API_ENDPOINTS = {
       detalle: "/reportes/cortes/detalle",
     },
 
+    cupones: {
+      resumen: "/reportes/cupones/resumen",
+      detalle: "/reportes/cupones/detalle",
+    },
+
+    filtros: "/reportes/filtros",
     exportaciones: "/reportes/exportaciones",
 
     export: {

@@ -9,7 +9,7 @@
 /* ─── METRICS ─────────────────────────────────── */
 .metricsGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
   gap: 16px;
 }
 
@@ -654,6 +654,30 @@
 .refreshButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.dashboardMainGrid.singleColumn {
+  grid-template-columns: 1fr;
+}
+
+.rangeError {
+  align-self: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-danger);
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--border-radius-medium);
+  background: var(--color-surface);
+  color: var(--color-danger);
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 
 .quickActions {
