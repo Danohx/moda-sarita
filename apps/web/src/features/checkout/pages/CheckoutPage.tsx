@@ -6,6 +6,7 @@ import {
   LoaderCircle,
   MapPin,
   Store,
+  Tag,
   Truck,
   WalletCards,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
 import { zonasEntregaApi } from "@shared/api/zonasEntrega.api";
 import { buscarZona, type Punto, type ZonaEntrega } from "@shared/utils/zonasEntrega";
 import { UbicacionDomicilio } from "@web/components/mapa/UbicacionDomicilio";
+import { useTiendaInfo } from "@web/config/useTiendaInfo";
 import { useCart } from "@web/features/cart/context/CartContext";
 import { formatMoney } from "@web/lib/formatters";
 import styles from "./CheckoutPage.module.css";
@@ -40,15 +42,6 @@ const EMPTY_ADDRESS: TiendaDireccionPayload = {
   referencias: "",
   es_principal: true,
 };
-
-function isCard(code: string) {
-  return [
-    "TARJETA_CREDITO",
-    "TARJETA_DEBITO",
-    "MERCADO_PAGO",
-    "PAYPAL",
-  ].includes(code);
-}
 
 function getCreditoUnavailableMessage(
   options: CheckoutCreditoOpciones | null,
@@ -149,6 +142,7 @@ function clearCheckoutAttempt() {
 
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const { direccion: direccionTienda } = useTiendaInfo();
   const [checkoutConfig, setCheckoutConfig] = useState<CheckoutConfig | null>(
     null,
   );
@@ -609,6 +603,14 @@ export function CheckoutPage() {
         return;
       }
 
+      // Ajustar cantidades o precios cambia el total: la clienta debe verlo antes.
+      if (issues.length > 0) {
+        setError(
+          `${issues.map((issue) => issue.message).join(" ")} Revisa el nuevo total y confirma otra vez.`,
+        );
+        return;
+      }
+
       const idempotencyKey = getCheckoutAttempt(checkoutFingerprint);
 
       const response = await checkoutApi.createPedido(
@@ -735,7 +737,7 @@ export function CheckoutPage() {
                 <Store size={22} />
                 <span>
                   <strong>Recoger en tienda</strong>
-                  <small>{checkoutConfig?.permitirRecoleccionTienda === false ? "No disponible temporalmente" : "Sin costo en Av. Juárez #14 B, Huejutla."}</small>
+                  <small>{checkoutConfig?.permitirRecoleccionTienda === false ? "No disponible temporalmente" : `Sin costo en ${direccionTienda}`}</small>
                 </span>
               </button>
               <button
@@ -936,7 +938,7 @@ export function CheckoutPage() {
                       disabled={creditoDeshabilitado}
                       onChange={() => setMetodo(payment.codigo)}
                     />
-                    {isCard(payment.codigo) || esCreditoTienda ? (
+                    {payment.codigo === "MERCADO_PAGO" || esCreditoTienda ? (
                       <CreditCard size={21} />
                     ) : (
                       <WalletCards size={21} />
@@ -1012,18 +1014,23 @@ export function CheckoutPage() {
                       </label>
                     </div>
                     <p className={styles.downPaymentNotice}>
-                      Al confirmar se reservarán los productos y se generará una referencia de transferencia por {formatMoney(creditoOpciones.enganche_minimo ?? 0)}. El financiamiento y sus cuotas se crearán cuando el administrador confirme el enganche.
+                      Al confirmar se reservarán los productos y se generará una referencia de transferencia por {formatMoney(creditoOpciones.enganche_minimo ?? 0)}. El financiamiento y sus cuotas se crearán cuando la boutique confirme el enganche.
                     </p>
                   </div>
                 )}
 
-                <small>El servidor vuelve a validar límite, mora, cuotas vencidas, número de créditos activos y calendario antes de registrar el financiamiento.</small>
+                <small>Revisamos tu línea de crédito otra vez al confirmar.</small>
               </div>
             )}
             {selectedMethod?.instrucciones_web && (
               <div className={styles.instructions}>
                 {selectedMethod.instrucciones_web}
               </div>
+            )}
+            {metodo === "TRANSFERENCIA" && (
+              <p className={styles.legal}>
+                Al confirmar verás el concepto que debes escribir en tu transferencia y la fecha límite para pagar.
+              </p>
             )}
             {selectedMethod?.requiere_referencia && (
               <div className={styles.field}>
@@ -1035,13 +1042,11 @@ export function CheckoutPage() {
                 />
               </div>
             )}
-            {selectedMethod && isCard(selectedMethod.codigo) && selectedMethod.codigo !== "CREDITO_TIENDA" && (
+            {metodo === "MERCADO_PAGO" && (
               <div className={styles.warning}>
                 <AlertTriangle size={19} />
                 <span>
-                  {metodo === "MERCADO_PAGO"
-                    ? "Al confirmar te llevaremos a Mercado Pago para pagar con tarjeta, transferencia u OXXO. Moda Sarita no ve ni guarda los datos de tu tarjeta."
-                    : "El pedido quedará pendiente hasta completar o confirmar el cobro con la pasarela configurada. Esta entrega no almacena datos de tarjeta."}
+                  Al confirmar te llevaremos a Mercado Pago para pagar con tarjeta, transferencia u OXXO. Moda Sarita no ve ni guarda los datos de tu tarjeta.
                 </span>
               </div>
             )}
@@ -1049,7 +1054,9 @@ export function CheckoutPage() {
 
           <section className={styles.card}>
             <div className={styles.cardTitle}>
-              <span className="material-symbols-outlined">sell</span>
+              <span>
+                <Tag size={20} />
+              </span>
 
               <h2>Cupón de descuento</h2>
             </div>
@@ -1237,7 +1244,7 @@ export function CheckoutPage() {
                     : "Confirmar pedido"}
           </button>
           <p className={styles.legal}>
-            Al confirmar aceptas que el servidor revalide existencias, precios, cupón y costo de entrega antes de crear el pedido.
+            Al confirmar apartamos tus prendas. Todas las ventas son finales.
           </p>
         </aside>
       </div>

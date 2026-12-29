@@ -1,11 +1,13 @@
-import { Facebook, MapPin, Phone } from "lucide-react";
+import { Clock3, Facebook, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BrandLogo } from "@web/components/brand/BrandLogo";
 import { STORE_CONFIG } from "@web/config/store.config";
+import { useTiendaInfo } from "@web/config/useTiendaInfo";
 import styles from "./Footer.module.css";
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
+  const tienda = useTiendaInfo();
 
   return (
     <footer className={styles.footer}>
@@ -15,7 +17,7 @@ export function Footer() {
           <p>{STORE_CONFIG.tagline}</p>
           <a
             className={styles.facebook}
-            href={STORE_CONFIG.facebookUrl}
+            href={tienda.facebookUrl}
             target="_blank"
             rel="noreferrer"
           >
@@ -47,18 +49,36 @@ export function Footer() {
         <div>
           <h2>Boutique</h2>
           <div className={styles.contactList}>
-            <a href={`tel:${STORE_CONFIG.phoneHref}`}>
+            <a href={tienda.telefonoHref}>
               <Phone size={18} />
-              <span>{STORE_CONFIG.phoneDisplay}</span>
+              <span>{tienda.telefono}</span>
             </a>
             <a
-              href="https://www.google.com/maps/search/?api=1&query=Av.%20Ju%C3%A1rez%2014%20B%20Huejutla"
+              href={tienda.mapaHref}
               target="_blank"
               rel="noreferrer"
             >
               <MapPin size={18} />
-              <span>{STORE_CONFIG.address}</span>
+              <span>{tienda.direccion}</span>
             </a>
+            {tienda.whatsappHref && (
+              <a href={tienda.whatsappHref} target="_blank" rel="noreferrer">
+                <MessageCircle size={18} />
+                <span>WhatsApp</span>
+              </a>
+            )}
+            {tienda.email && (
+              <a href={`mailto:${tienda.email}`}>
+                <Mail size={18} />
+                <span>{tienda.email}</span>
+              </a>
+            )}
+            {tienda.horario && (
+              <p>
+                <Clock3 size={18} />
+                <span>{tienda.horario}</span>
+              </p>
+            )}
           </div>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { useTiendaInfo } from "@web/config/useTiendaInfo";
 import { useAuth } from "@shared/context/AuthContext";
 import { useCart } from "@web/features/cart/context/CartContext";
 import type { CartValidationIssue } from "@web/features/cart/types";
@@ -21,6 +22,7 @@ import styles from "./CartPage.module.css";
 export function CartPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { direccion } = useTiendaInfo();
   const {
     items,
     subtotal,
@@ -274,7 +276,7 @@ export function CartPage() {
               <Store size={18} />
               <span>
                 <strong>Recoger en tienda</strong>
-                Av. Juárez #14 B, Huejutla.
+                {direccion}
               </span>
             </div>
             <div>

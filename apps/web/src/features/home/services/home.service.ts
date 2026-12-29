@@ -6,7 +6,6 @@ import {
   productosApi,
   type Producto,
 } from "@shared/api/productos.api";
-import { FALLBACK_CATEGORIES } from "@web/config/store.config";
 
 export type HomeCategory = {
   id: string | number;
@@ -62,10 +61,7 @@ export async function getHomeData(): Promise<HomeData> {
     productsResult.status === "fulfilled" ? productsResult.value : [];
 
   return {
-    categories:
-      categories.length > 0
-        ? categories
-        : FALLBACK_CATEGORIES.map((category) => ({ ...category })),
+    categories,
     products,
     hasApiWarning:
       categoriesResult.status === "rejected" || productsResult.status === "rejected",

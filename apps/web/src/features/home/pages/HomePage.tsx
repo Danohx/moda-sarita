@@ -47,7 +47,7 @@ export function HomePage() {
     <>
       {data.hasApiWarning && (
         <div className={styles.apiWarning} role="status">
-          La tienda está usando contenido de respaldo mientras se restablece la conexión con la API.
+          No pudimos cargar todos los productos. Intenta de nuevo en unos minutos.
         </div>
       )}
       <HeroSection />

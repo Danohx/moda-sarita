@@ -17,7 +17,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   if (!isAuthenticated) {
     const returnTo = `${location.pathname}${location.search}`;
-    return <Navigate replace to={`/login?returnTo=${encodeURIComponent(returnTo)}`} />;
+    return <Navigate replace to={`/login?returnTo=${encodeURIComponent(returnTo)}`} state={location.state} />;
   }
 
   return children;

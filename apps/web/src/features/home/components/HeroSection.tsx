@@ -1,9 +1,12 @@
 import { ArrowRight, MapPin, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { STORE_CONFIG } from "@web/config/store.config";
+import { useTiendaInfo } from "@web/config/useTiendaInfo";
 import styles from "./HeroSection.module.css";
 
 export function HeroSection() {
+  const { mapaHref } = useTiendaInfo();
+
   return (
     <section className={styles.section} aria-labelledby="hero-title">
       <div className={`${styles.card} container`}>
@@ -27,7 +30,7 @@ export function HeroSection() {
             </Link>
             <a
               className="button button-secondary"
-              href="https://www.google.com/maps/search/?api=1&query=Av.%20Ju%C3%A1rez%2014%20B%20Huejutla"
+              href={mapaHref}
               target="_blank"
               rel="noreferrer"
             >

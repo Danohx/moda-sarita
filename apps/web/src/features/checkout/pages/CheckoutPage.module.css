@@ -229,6 +229,7 @@
   line-height: 1.5;
 }
 .error {
+  margin-bottom: 1rem;
   padding: 0.9rem 1rem;
   border-radius: 14px;
   color: #9a234e;

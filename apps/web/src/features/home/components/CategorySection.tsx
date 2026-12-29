@@ -18,6 +18,8 @@ type CategorySectionProps = {
 };
 
 export function CategorySection({ categories }: CategorySectionProps) {
+  if (categories.length === 0) return null;
+
   return (
     <section className="section" aria-labelledby="categories-title">
       <div className="container">
@@ -35,7 +37,7 @@ export function CategorySection({ categories }: CategorySectionProps) {
               <Link
                 className={styles.card}
                 key={String(category.id)}
-                to={`/catalogo?categoriaId=${encodeURIComponent(String(category.id))}`}
+                to={`/catalogo?categoria=${encodeURIComponent(String(category.id))}`}
               >
                 <span className={styles.icon} aria-hidden="true">
                   <Icon size={28} strokeWidth={1.7} />

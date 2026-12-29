@@ -12,7 +12,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // El enlace mágico envía aquí a las cuentas con 2FA para pedir su código.
-  const magicToken = (useLocation().state as { tempToken?: string } | null)?.tempToken;
+  const estado = useLocation().state as { tempToken?: string; mensaje?: string } | null;
+  const magicToken = estado?.tempToken;
   const { isAuthenticated, restoreSession, setUser } = useAuth();
   const [correo, setCorreo] = useState("");
   const [contrasena, setContrasena] = useState("");
@@ -22,7 +23,7 @@ export function LoginPage() {
   const [tempToken, setTempToken] = useState<string | null>(magicToken ?? null);
   const [otpCode, setOtpCode] = useState("");
   const [magicLoading, setMagicLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(estado?.mensaje ?? "");
 
   const returnTo = safeReturnTo(params.get("returnTo"));
 

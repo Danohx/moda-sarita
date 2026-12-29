@@ -247,8 +247,4 @@
   }
 }
 
-@media (max-width: 390px) {
-  .actions > a:first-of-type {
-    display: none;
-  }
-}
+

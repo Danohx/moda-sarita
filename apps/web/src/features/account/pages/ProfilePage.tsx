@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle, Save } from "lucide-react";
 import { toApiError } from "@shared/api/errors";
 import { tiendaApi, type TiendaPerfil } from "@shared/api/tienda.api";
+import { SeguridadCuenta } from "@web/features/account/components/SeguridadCuenta";
 import styles from "./AccountPages.module.css";
 
 export function ProfilePage() {
@@ -39,11 +40,12 @@ export function ProfilePage() {
           <div className={styles.field}><label htmlFor="profile-name">Nombre</label><input id="profile-name" value={perfil.nombres} onChange={(event) => setPerfil({ ...perfil, nombres: event.target.value })} required /></div>
           <div className={styles.field}><label htmlFor="profile-lastname">Apellido paterno</label><input id="profile-lastname" value={perfil.apellido_paterno} onChange={(event) => setPerfil({ ...perfil, apellido_paterno: event.target.value })} required /></div>
           <div className={styles.field}><label htmlFor="profile-second-lastname">Apellido materno</label><input id="profile-second-lastname" value={perfil.apellido_materno || ""} onChange={(event) => setPerfil({ ...perfil, apellido_materno: event.target.value })} /></div>
-          <div className={styles.field}><label htmlFor="profile-phone">Teléfono</label><input id="profile-phone" value={perfil.telefono || ""} onChange={(event) => setPerfil({ ...perfil, telefono: event.target.value })} /></div>
+          <div className={styles.field}><label htmlFor="profile-phone">Teléfono</label><input id="profile-phone" type="tel" pattern="\+?[0-9 \-]{7,20}" title="De 7 a 20 números" value={perfil.telefono || ""} onChange={(event) => setPerfil({ ...perfil, telefono: event.target.value })} /></div>
           <div className={`${styles.field} ${styles.fieldFull}`}><label htmlFor="profile-email">Correo electrónico</label><input id="profile-email" value={perfil.email} disabled /></div>
         </div>
         <div className={styles.actions}><button className={styles.primary} type="submit" disabled={saving}>{saving ? <LoaderCircle size={18} className="spin" /> : <Save size={18} />}Guardar cambios</button></div>
       </form>}
+      <SeguridadCuenta />
     </>
   );
 }

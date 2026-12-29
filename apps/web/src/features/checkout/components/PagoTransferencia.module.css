@@ -1,0 +1,17 @@
+.pago { display:grid; gap:1rem; padding:1.2rem; border:1px solid #eadde5; border-radius:15px; background:#fcf8fa; text-align:left; }
+.pago h2 { margin:0; color:#2f1d28; font-size:1.15rem; }
+.pago p { margin:0; color:#5f4a56; line-height:1.55; overflow-wrap:anywhere; }
+.datos { margin:0; display:grid; gap:.75rem; }
+.datos dt { color:#6d5262; font-size:.82rem; }
+.datos dd { margin:0; color:#221019; font-weight:800; font-size:1.05rem; overflow-wrap:anywhere; }
+.concepto { display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; }
+.boton { min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:.45rem; padding:.6rem 1rem; border:1px solid #e2ced9; border-radius:13px; background:#fff; color:#b00c5d; font-weight:800; cursor:pointer; }
+.boton:disabled { opacity:.65; cursor:wait; }
+.instrucciones { white-space:pre-line; }
+.aviso { display:grid; gap:.45rem; padding-top:1rem; border-top:1px solid #eadde5; }
+.aviso label { color:#4c3543; font-size:.88rem; font-weight:800; }
+.aviso div { display:flex; gap:.6rem; }
+.aviso input { flex:1; min-width:0; min-height:44px; padding:.6rem .9rem; border:1px solid #cdb9c5; border-radius:13px; background:#fff; color:#221019; }
+.pago .ok { color:#1d6b49; font-weight:700; }
+.pago .error { color:#b3261e; font-weight:600; }
+@media(max-width:620px){.aviso div{flex-direction:column}}
